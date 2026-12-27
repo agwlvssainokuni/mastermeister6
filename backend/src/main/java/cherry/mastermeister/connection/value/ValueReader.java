@@ -94,7 +94,8 @@ public final class ValueReader {
             throws SQLException {
         try {
             T value = getter.get(rs, index);
-            return value == null ? null : format.apply(value);
+            // MariaDB のドライバーは 0000-00-00 を NULL として返す。本当の NULL なら、文字で読んでも NULL になる
+            return value == null ? rs.getString(index) : format.apply(value);
         } catch (SQLException | DateTimeException e) {
             // MySQL の 0000-00-00 など、日時として読めない値。そのセルだけ文字のまま出す
             return rs.getString(index);

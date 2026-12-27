@@ -16,6 +16,7 @@
 package cherry.mastermeister.record;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import cherry.mastermeister.connection.DbType;
 import cherry.mastermeister.support.ApiTest;
@@ -772,6 +773,40 @@ abstract class TargetDbTest extends ApiTest {
         assertThat(apply("typed", List.of(change("UPDATE", "typed", key, values))))
                 .hasStatusOk();
         assertThat(value(getRow("typed", key), "$.rowVersion")).isEqualTo(value(before, "$.rowVersion"));
+    }
+
+    @Test
+    void 読めない日付があっても_一覧は失敗させず_正しい値に直せる() {
+        // 0000-00-00 を入れられるのは、MySQL と MariaDB だけ
+        assumeTrue(target.type().dialect().catalogIsSchema());
+        target.execute(
+                "SET SESSION sql_mode = ''",
+                "CREATE TABLE \"sales\".\"e_zero\" (\"id\" INT NOT NULL PRIMARY KEY, \"d\" DATE, \"dt\" DATETIME, \"ts\" TIMESTAMP NULL)",
+                "INSERT INTO \"sales\".\"e_zero\" VALUES (1, '0000-00-00', '0000-00-00 00:00:00', '0000-00-00 00:00:00')",
+                "INSERT INTO \"sales\".\"e_zero\" VALUES (2, '2026-12-27', '2026-12-27 09:30:00', '2026-12-27 00:30:00')");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+
+            MvcTestResult rows = search("e_zero", Map.of());
+
+            assertThat(rows).as(body(rows)).hasStatusOk();
+            assertThat(value(rows, "$.items[0].values.d")).isEqualTo("0000-00-00");
+            assertThat(value(rows, "$.items[0].values.dt")).asString().startsWith("0000-00-00");
+            assertThat(value(rows, "$.items[0].values.ts")).asString().startsWith("0000-00-00");
+            assertThat(value(rows, "$.items[1].values.dt")).isEqualTo("2026-12-27T09:30:00");
+            MvcTestResult fixed = apply(
+                    "e_zero",
+                    List.of(change(
+                            "UPDATE",
+                            "e_zero",
+                            Map.of("id", "1"),
+                            Map.of("d", "2000-01-01", "dt", "2000-01-01T00:00:00"))));
+            assertThat(fixed).as(body(fixed)).hasStatusOk();
+            assertThat(value(getRow("e_zero", Map.of("id", "1")), "$.values.d")).isEqualTo("2000-01-01");
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"e_zero\"");
+        }
     }
 
     @Test
