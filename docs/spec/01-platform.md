@@ -73,8 +73,8 @@ common ← connection（接続・取込・方言） ← permission（グルー�
 | `MM_MAIL_FROM` | 空 | メールの差出人 |
 | `MM_BULK_ACCESS_THRESHOLD` | `100` | 大量取得として監査に残す行数 |
 | `MM_RECORDS_MAX_CHANGES` | `1000` | 1回で反映できる変更の数（1〜10,000） |
-| `MM_CSV_MAX_EXPORT_ROWS` | `100000` | CSV に出力できる行数 |
-| `MM_CSV_MAX_IMPORT_SIZE` | `5MB` | 取り込む CSV の大きさ |
+| `MM_CSV_MAX_EXPORT_ROWS` | `100000` | CSV に出力できる行数。取り込む CSV の行数の上限も兼ねる（1〜10,000,000） |
+| `MM_CSV_MAX_IMPORT_SIZE` | `5MB` | 取り込む CSV の大きさ（1KB〜100MB） |
 | `MM_TARGET_STATEMENT_TIMEOUT` | `30s` | 対象DB の文1つの待ちの上限 |
 | `MM_TARGET_POOL_SIZE` | `5` | 接続1つあたりのプールの大きさ |
 | `MM_QUERY_MAX_ROWS` | `10000` | クエリの結果で見られる行数 |

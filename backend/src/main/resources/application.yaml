@@ -38,10 +38,6 @@ spring:
   web:
     resources:
       add-mappings: false
-  servlet:
-    multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
   cache:
     type: caffeine
 
@@ -106,5 +102,8 @@ mm:
     pool-size: ${MM_TARGET_POOL_SIZE:5}
   records:
     max-changes: ${MM_RECORDS_MAX_CHANGES:1000}
+  csv:
+    max-export-rows: ${MM_CSV_MAX_EXPORT_ROWS:100000}
+    max-import-size: ${MM_CSV_MAX_IMPORT_SIZE:5MB}
   audit:
     bulk-access-threshold: ${MM_BULK_ACCESS_THRESHOLD:100}

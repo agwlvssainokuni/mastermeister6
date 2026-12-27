@@ -15,9 +15,6 @@
  */
 package cherry.mastermeister.record;
 
-import cherry.mastermeister.audit.AuditEntry;
-import cherry.mastermeister.audit.AuditService;
-import cherry.mastermeister.audit.AuditType;
 import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.FieldError;
@@ -46,19 +43,18 @@ class RecordService {
 
     private final RecordTables tables;
     private final TargetDatabases databases;
-    private final AuditService audit;
+    private final BulkReads bulkReads;
     private final AppProperties properties;
 
-    RecordService(RecordTables tables, TargetDatabases databases, AuditService audit, AppProperties properties) {
+    RecordService(RecordTables tables, TargetDatabases databases, BulkReads bulkReads, AppProperties properties) {
         this.tables = tables;
         this.databases = databases;
-        this.audit = audit;
+        this.bulkReads = bulkReads;
         this.properties = properties;
     }
 
     RecordDefinition definition(long userId, long connectionId, String schema, String table) {
-        return RecordDefinition.of(
-                tables.require(userId, connectionId, schema, table).table());
+        return RecordDefinition.of(tables.require(userId, connectionId, schema, table));
     }
 
     Page search(
@@ -83,7 +79,7 @@ class RecordService {
                 .append(" FROM " + dialect.qualified(schema, table))
                 .append(query.whereClause(dialect, target.table()));
         String order = query.orderByClause(dialect, target.table());
-        String version = RecordDefinition.of(target.table()).version();
+        String version = RecordDefinition.of(target).version();
         Page result;
         try {
             result = databases.run(target.connection(), connection -> {
@@ -96,12 +92,7 @@ class RecordService {
         } catch (SQLException e) {
             throw TargetErrors.reading(connectionId, e, query.handwritten());
         }
-        if (result.items().size() >= properties.audit().bulkAccessThreshold()) {
-            audit.success(AuditEntry.of(AuditType.BULK_DATA_READ, userId)
-                    .connection(connectionId)
-                    .target(target.name())
-                    .with("rows", result.items().size()));
-        }
+        bulkReads.check(userId, connectionId, target.name(), result.items().size());
         return result;
     }
 
@@ -126,7 +117,7 @@ class RecordService {
             try (ResultSet rs = statement.executeQuery()) {
                 List<RecordRow> rows = new ArrayList<>();
                 while (rs.next()) {
-                    rows.add(RecordRow.read(dialect, rs, target.table(), false));
+                    rows.add(RecordRow.read(dialect, rs, target.table()).shortened());
                 }
                 return rows;
             }

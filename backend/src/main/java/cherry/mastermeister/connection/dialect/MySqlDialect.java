@@ -132,6 +132,17 @@ public class MySqlDialect implements Dialect {
         }
     }
 
+    @Override
+    public String castToText(String expression) {
+        return "CAST(" + expression + " AS CHAR)";
+    }
+
+    /** Connector/J は、この値のときだけ1行ずつ受け取る。 */
+    @Override
+    public int streamingFetchSize() {
+        return Integer.MIN_VALUE;
+    }
+
     /** 既定では、\\ も引用符を打ち消す文字として働く。 */
     @Override
     public String stringLiteral(String value) {

@@ -16,8 +16,10 @@
 package cherry.mastermeister.record;
 
 import cherry.mastermeister.connection.dialect.Dialect;
+import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -53,6 +55,19 @@ final class Sql {
 
     String text() {
         return text.toString();
+    }
+
+    /** 文を用意し、値をバインドする。 */
+    PreparedStatement prepare(Connection connection, Dialect dialect, Duration timeout) throws SQLException {
+        PreparedStatement statement = connection.prepareStatement(text());
+        try {
+            statement.setQueryTimeout((int) timeout.toSeconds());
+            bind(dialect, statement);
+            return statement;
+        } catch (SQLException | RuntimeException e) {
+            statement.close();
+            throw e;
+        }
     }
 
     /** @return 次にバインドする番号 */

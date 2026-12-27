@@ -76,7 +76,7 @@ public class PostgreSqlDialect implements Dialect {
 
     @Override
     public String likeOperand(String quotedColumn, String typeName) {
-        return TEXT_TYPES.contains(typeName) ? quotedColumn : "CAST(" + quotedColumn + " AS TEXT)";
+        return TEXT_TYPES.contains(typeName) ? quotedColumn : castToText(quotedColumn);
     }
 
     @Override

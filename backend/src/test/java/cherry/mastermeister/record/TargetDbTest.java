@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import cherry.mastermeister.connection.DbType;
 import cherry.mastermeister.support.ApiTest;
 import cherry.mastermeister.support.TargetDatabase;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -838,5 +840,348 @@ abstract class TargetDbTest extends ApiTest {
         } finally {
             target.execute("DELETE FROM \"sales\".\"order_items\"");
         }
+    }
+
+    // ---- 参照先からの選択（REC-030・REC-031）
+
+    private MvcTestResult references(String table, String column, Map<String, Object> options) {
+        Map<String, Object> body = new HashMap<>(options);
+        body.put("schema", "sales");
+        body.put("table", table);
+        body.put("column", column);
+        return post("/api/connections/" + connectionId + "/references/search", user, body);
+    }
+
+    @Test
+    void 外部キーの列は_参照先を検索して選べる() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        assertThat(value(definition("sales", "orders"), "$.columns[?(@.reference != null)].name"))
+                .isEqualTo(List.of("customer_code"));
+        assertThat(value(definition("sales", "orders"), "$.columns[2].reference.table"))
+                .isEqualTo("customers");
+
+        MvcTestResult all = references("orders", "customer_code", Map.of());
+
+        assertThat(all).as(body(all)).hasStatusOk();
+        assertThat(value(all, "$.columns[*].name")).isEqualTo(List.of("code", "name", "city", "phone"));
+        assertThat(value(all, "$.columns[0].sets")).isEqualTo("customer_code");
+        assertThat(value(all, "$.rows[*][0]")).isEqualTo(List.of("C001", "C002"));
+        assertThat(value(all, "$.hasNext")).isEqualTo(false);
+        for (var search : Map.of("山田", "C001", "c002", "C002", " 工業 ", "C002").entrySet()) {
+            assertThat(value(references("orders", "customer_code", Map.of("text", search.getKey())), "$.rows[*][0]"))
+                    .as(search.getKey())
+                    .isEqualTo(List.of(search.getValue()));
+        }
+        // 記号は、そのままの文字として探す
+        assertThat(value(references("orders", "customer_code", Map.of("text", "%")), "$.rows"))
+                .isEqualTo(List.of());
+        assertThat(references("orders", "customer_code", Map.of("page", 0))).hasStatus(400);
+        assertThat(references("orders", "status", Map.of())).hasStatus(404);
+    }
+
+    @Test
+    void 読めない参照先は_無いものとして扱う() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        grant("PRIMARY", "NONE", "sales", "customers", "code");
+
+        assertThat(value(definition("sales", "orders"), "$.columns[?(@.reference != null)]"))
+                .isEqualTo(List.of());
+        assertThat(references("orders", "customer_code", Map.of())).hasStatus(404);
+
+        // 値の列が読めれば選べる。読めない見出しの列は出さない
+        grant("PRIMARY", "READ", "sales", "customers", "code");
+        grant("PRIMARY", "NONE", "sales", "customers", "name");
+        assertThat(value(references("orders", "customer_code", Map.of()), "$.columns[*].name"))
+                .isEqualTo(List.of("code", "city", "phone"));
+        assertThat(value(references("orders", "customer_code", Map.of("text", "山田")), "$.rows"))
+                .isEqualTo(List.of());
+    }
+
+    @Test
+    void 複合の外部キーは_すべての列をまとめて選び_変えられない列で絞れる() {
+        target.execute(
+                "INSERT INTO \"sales\".\"order_items\" VALUES (1, 1, 10)",
+                "INSERT INTO \"sales\".\"order_items\" VALUES (1, 2, 20)",
+                "INSERT INTO \"sales\".\"order_items\" VALUES (2, 1, 30)");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+
+            MvcTestResult all = references("item_notes", "line", Map.of());
+
+            assertThat(value(all, "$.columns[*].sets")).isEqualTo(List.of("ord", "line"));
+            assertThat(value(all, "$.rows"))
+                    .isEqualTo(List.of(List.of("1", "1"), List.of("1", "2"), List.of("2", "1")));
+            assertThat(value(references("item_notes", "line", Map.of("fixed", Map.of("ord", "2"))), "$.rows"))
+                    .isEqualTo(List.of(List.of("2", "1")));
+            // 数の列も、一部の文字で探せる
+            assertThat(value(references("item_notes", "line", Map.of("text", "2")), "$.rows"))
+                    .isEqualTo(List.of(List.of("1", "2"), List.of("2", "1")));
+            assertThat(references("item_notes", "line", Map.of("fixed", Map.of("note_id", "2"))))
+                    .hasStatus(400);
+            assertThat(references("item_notes", "line", Map.of("fixed", Map.of("ord", "x"))))
+                    .hasStatus(400);
+        } finally {
+            target.execute("DELETE FROM \"sales\".\"order_items\"");
+        }
+    }
+
+    // ---- CSV（REC-040・REC-041）
+
+    private MvcTestResult exportCsv(String table, Map<String, Object> options) {
+        Map<String, Object> body = new HashMap<>(options);
+        body.put("schema", "sales");
+        body.put("table", table);
+        return post("/api/connections/" + connectionId + "/records/export", user, body);
+    }
+
+    private MvcTestResult importCsv(String table, String content) {
+        return importCsv(table, content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private MvcTestResult importCsv(String table, byte[] content) {
+        return upload(
+                "/api/connections/" + connectionId + "/records/import",
+                user,
+                content,
+                Map.of(
+                        "schema",
+                        "sales",
+                        "table",
+                        table,
+                        "definitionVersion",
+                        value(definition("sales", table), "$.version").toString()));
+    }
+
+    private void assertImported(MvcTestResult result, int added, int changed, int unchanged) {
+        assertThat(result).as(body(result)).hasStatusOk();
+        assertThat(List.of(
+                        value(result, "$.added.length()"),
+                        value(result, "$.changed.length()"),
+                        value(result, "$.unchanged")))
+                .isEqualTo(List.of(added, changed, unchanged));
+    }
+
+    private List<String> csvErrors(MvcTestResult result) {
+        assertThat(result).as(body(result)).hasStatus(400);
+        return this.<List<Map<String, Object>>>read(result, "$.errors").stream()
+                .map(e -> e.get("line") + " " + e.get("location") + " " + e.get("reason"))
+                .toList();
+    }
+
+    @Test
+    void 絞り込んだ全件を_CSV_に出力できる() {
+        importSchema();
+        grant("PRIMARY", "READ", "sales");
+        grant("PRIMARY", "NONE", "sales", "orders", "customer_code");
+
+        MvcTestResult result = exportCsv(
+                "orders",
+                Map.of("where", "amount > 100", "sort", List.of(Map.of("column", "amount", "descending", true))));
+
+        assertThat(result).as(body(result)).hasStatusOk().hasContentType("text/csv;charset=UTF-8");
+        assertThat(body(result))
+                .isEqualTo("\uFEFFid,status,amount,order,note\r\n2,DONE,1200.50,,\"\"\r\n1,NEW,500.00,3,\r\n");
+        assertThat(audits().getLast()).isEqualTo("RECORDS_EXPORTED:SUCCESS");
+        assertThat(auditEvents().getLast().getDetail()).contains("\"rows\":2");
+        assertThat(exportCsv("orders", Map.of("where", "customer_code = 'C001'")))
+                .hasStatus(400);
+        assertThat(audits().getLast()).isEqualTo("RECORDS_EXPORTED:FAILURE:SQL_REJECTED");
+    }
+
+    @Test
+    void どの型も_出力してそのまま取り込むと_変更は無い() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        for (String table : List.of("typed", "orders", "商品マスタ", "MixedCase")) {
+            MvcTestResult exported = exportCsv(table, Map.of());
+            assertThat(exported).as(body(exported)).hasStatusOk();
+
+            MvcTestResult result = importCsv(table, exported.getResponse().getContentAsByteArray());
+
+            assertThat(result).as(table + " " + body(result)).hasStatusOk();
+            assertThat(value(result, "$.changed")).as(table).isEqualTo(List.of());
+            assertThat(value(result, "$.added")).as(table).isEqualTo(List.of());
+            assertThat((Integer) read(result, "$.unchanged")).isPositive();
+        }
+        // 権限が見るだけでも、値が同じなら断らない
+        grant("PRIMARY", "READ", "sales", "orders");
+        assertImported(
+                importCsv("orders", exportCsv("orders", Map.of()).getResponse().getContentAsByteArray()), 0, 0, 3);
+        assertThat(csvErrors(importCsv("orders", "id,amount\n1,500\n2,7"))).containsExactly("3 amount NOT_ALLOWED");
+    }
+
+    @Test
+    void CSV_の違うところだけが_変更と追加になり_そのまま反映できる() {
+        withEditTables(() -> {
+            MvcTestResult result = importCsv("e_child", """
+                    qty,id,email,parent,amount
+                    1,1,a@x,P1,
+                    5,2,,P1,"12.5"
+                    ,,"c,""x""\n2行目",P2
+                    8,99,,P2,3
+                    """);
+
+            assertImported(result, 2, 1, 1);
+            assertThat(value(result, "$.changed[0].row.key.id")).isEqualTo("2");
+            Map<String, String> changed = new HashMap<>(Map.of("qty", "5", "amount", "12.5"));
+            changed.put("email", null);
+            assertThat(value(result, "$.changed[0].values")).isEqualTo(changed);
+            // 書いていない欄は、NULL にできれば NULL、できなければ既定値に任せる
+            Map<String, String> added = new HashMap<>(Map.of("email", "c,\"x\"\n2行目", "parent", "P2"));
+            added.put("amount", null);
+            assertThat(value(result, "$.added[0]")).isEqualTo(added);
+            assertThat(childCount()).isEqualTo("2");
+
+            List<Map<String, Object>> changes = new ArrayList<>();
+            for (Map<String, Object> change : this.<List<Map<String, Object>>>read(result, "$.changed")) {
+                Map<?, ?> row = (Map<?, ?>) change.get("row");
+                changes.add(Map.of(
+                        "operation", "UPDATE",
+                        "key", row.get("key"),
+                        "rowVersion", row.get("rowVersion"),
+                        "values", change.get("values")));
+            }
+            for (Map<String, String> values : this.<List<Map<String, String>>>read(result, "$.added")) {
+                changes.add(change("CREATE", "e_child", null, values));
+            }
+            MvcTestResult applied = apply("e_child", changes);
+            assertThat(applied).as(body(applied)).hasStatusOk();
+            assertThat(child("amount", "2")).isEqualTo("12.50");
+            assertThat(child("qty", "3")).isEqualTo("7");
+            assertThat(child("qty", "99")).isEqualTo("8");
+        });
+    }
+
+    @Test
+    void CSV_の誤りは_行と列を付けてすべて返す() {
+        withEditTables(() -> {
+            assertThat(csvErrors(importCsv(
+                            "e_child",
+                            "id,parent,qty,amount\n1,P1,x,1\n1,P1,1,1\nあ,P1,1,1\n2,,1,1.234\n2,P1,1,1,余り\n")))
+                    .containsExactly(
+                            "2 qty INVALID_VALUE",
+                            "3 id DUPLICATE",
+                            "4 id INVALID_VALUE",
+                            "5 amount TOO_MANY_DIGITS",
+                            "6  MALFORMED");
+            assertThat(csvErrors(importCsv("e_child", "id,salary,qty,qty\n")))
+                    .containsExactly("1 salary UNKNOWN_FIELD", "1 qty DUPLICATE");
+            assertThat(csvErrors(importCsv("e_parent", "name\n親\n"))).containsExactly("1 code REQUIRED");
+            assertThat(csvErrors(importCsv("e_child", ""))).containsExactly("1  REQUIRED");
+            assertThat(csvErrors(importCsv("e_child", "id\n\"1"))).containsExactly("2  MALFORMED");
+            // 自動採番の主キーが無ければ、すべて追加
+            assertImported(importCsv("e_child", "parent\nP1\nP2\n"), 2, 0, 0);
+            grant("CREATE", "DENY", "sales");
+            assertThat(csvErrors(importCsv("e_child", "id,qty\n1,1\n77,1\n"))).containsExactly("3  CANNOT_CREATE");
+            assertThat(importCsv("no_key", "a,b\n1,a\n")).hasStatus(409);
+            assertThat(value(importCsv("no_key", "a,b\n1,a\n"), "$.reason")).isEqualTo("CSV_NEEDS_KEY");
+            MvcTestResult old = upload(
+                    "/api/connections/" + connectionId + "/records/import",
+                    user,
+                    "id\n".getBytes(StandardCharsets.UTF_8),
+                    Map.of("schema", "sales", "table", "e_child", "definitionVersion", "old"));
+            assertThat(value(old, "$.code")).isEqualTo("REVISION_CHANGED");
+        });
+    }
+
+    @Test
+    void 表計算ソフトが書き換えた形も読める() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        MvcTestResult same = importCsv(
+                "typed",
+                "id,d,t,flag,dec,dt\r\n1,2026/12/27,9:30:00,TRUE,123456789012345.12345,2026/12/27 9:30:00.123456\r\n2\r\n"
+                        .getBytes(Charset.forName("windows-31j")));
+        assertImported(same, 0, 0, 2);
+
+        MvcTestResult result = importCsv(
+                "typed", "id,d,t,flag,dt,dtz\n2,2026/1/5,9:05,FALSE,2026/1/5 9:05,2026-01-05T09:05:00+09:00\n");
+
+        assertThat(value(result, "$.changed[0].values"))
+                .isEqualTo(Map.of(
+                        "d", "2026-01-05",
+                        "t", "09:05:00",
+                        "flag", "false",
+                        "dt", "2026-01-05T09:05:00",
+                        "dtz", "2026-01-05T00:05:00Z"));
+        // 空の文字は、表計算ソフトで開くと "" の区別が消える
+        assertImported(importCsv("orders", "id,note\n1,\n2,\n3,午前中\n"), 0, 0, 3);
+        assertThat(value(importCsv("orders", "id,note\n1,\"\"\n"), "$.changed[0].values"))
+                .isEqualTo(Map.of("note", ""));
+    }
+
+    @Test
+    void 固定長の文字の主キーでも_行を見つけて変えられる() {
+        target.execute(
+                "CREATE TABLE \"sales\".\"e_char\" (\"code\" CHAR(5) NOT NULL PRIMARY KEY, \"name\" VARCHAR(20))",
+                "INSERT INTO \"sales\".\"e_char\" VALUES ('AB', '前')");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            byte[] exported = exportCsv("e_char", Map.of()).getResponse().getContentAsByteArray();
+            assertImported(importCsv("e_char", exported), 0, 0, 1);
+            MvcTestResult result = importCsv("e_char", "code,name\nAB,後\n");
+            assertImported(result, 0, 1, 0);
+
+            Map<String, String> key = read(result, "$.changed[0].row.key");
+            MvcTestResult applied = apply("e_char", List.of(change("UPDATE", "e_char", key, Map.of("name", "後"))));
+
+            assertThat(applied).as(body(applied)).hasStatusOk();
+            assertThat(target.queryString("SELECT \"name\" FROM \"sales\".\"e_char\""))
+                    .isEqualTo("後");
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"e_char\"");
+        }
+    }
+
+    @Test
+    void 行の数の上限を超えたら_件数を示して断る() {
+        String values = java.util.stream.IntStream.rangeClosed(1, 1000)
+                .mapToObj(i -> "(" + i + ", '名前" + i + "')")
+                .collect(java.util.stream.Collectors.joining(", "));
+        target.execute(
+                "CREATE TABLE \"sales\".\"e_many\" (\"id\" INT NOT NULL PRIMARY KEY, \"name\" VARCHAR(20))",
+                "INSERT INTO \"sales\".\"e_many\" VALUES " + values);
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("CREATE", "ALLOW", "sales");
+            MvcTestResult all = exportCsv("e_many", Map.of());
+            assertThat(all).hasStatusOk();
+            assertThat(body(all).lines()).hasSize(1001).endsWith("1000,名前1000");
+            assertImported(importCsv("e_many", all.getResponse().getContentAsByteArray()), 0, 0, 1000);
+            MvcTestResult tooManyChanges = importCsv("e_many", body(all).replace("名前", "別"));
+            assertThat(tooManyChanges).hasStatus(409);
+            assertThat(value(tooManyChanges, "$.reason")).isEqualTo("TOO_MANY_CHANGES");
+            assertThat(value(tooManyChanges, "$.count")).isEqualTo(1000);
+            assertThat(value(tooManyChanges, "$.max")).isEqualTo(100);
+            assertThat(value(importCsv("e_many", body(all) + "1001,x"), "$.reason"))
+                    .isEqualTo("TOO_MANY_ROWS");
+
+            target.execute("INSERT INTO \"sales\".\"e_many\" VALUES (1001, '名前1001')");
+            MvcTestResult tooMany = exportCsv("e_many", Map.of());
+
+            assertThat(tooMany).hasStatus(409);
+            assertThat(value(tooMany, "$.reason")).isEqualTo("TOO_MANY_ROWS");
+            assertThat(value(tooMany, "$.count")).isEqualTo(1001);
+            assertThat(audits().getLast()).isEqualTo("RECORDS_EXPORTED:FAILURE:CONFLICT");
+            assertThat(exportCsv("e_many", Map.of("where", "id > 5"))).hasStatusOk();
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"e_many\"");
+        }
+    }
+
+    @Test
+    void 数式として動く文字に_印を付けて出力できる() {
+        withEditTables(() -> {
+            target.execute("UPDATE \"sales\".\"e_child\" SET \"email\" = '=1+1', \"amount\" = -5 WHERE \"id\" = 1");
+
+            assertThat(body(exportCsv("e_child", Map.of("where", "id = 1")))).contains("1,P1,=1+1,1,-5.00");
+            assertThat(body(exportCsv("e_child", Map.of("where", "id = 1", "guardFormulas", true))))
+                    .contains("1,P1,'=1+1,1,-5.00");
+        });
     }
 }

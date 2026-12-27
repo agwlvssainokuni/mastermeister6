@@ -57,6 +57,8 @@ import tools.jackson.databind.ObjectMapper;
             "mm.auth.jwt-secret=" + ApiTest.TEST_KEY,
             "mm.auth.requests-per-minute=1000000",
             "mm.credential.keys=1:" + ApiTest.TEST_KEY,
+            "mm.csv.max-export-rows=1000",
+            "mm.records.max-changes=100",
             "MM_LOG_FORMAT=text",
         })
 public abstract class ApiTest {
@@ -169,6 +171,15 @@ public abstract class ApiTest {
                 .file(new MockMultipartFile("file", content.getBytes(StandardCharsets.UTF_8)))
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .exchange();
+    }
+
+    /** ファイルを1つと、ほかの項目を、同じ本文で送る。 */
+    protected MvcTestResult upload(String path, String token, byte[] content, Map<String, String> fields) {
+        var request = mvc.post().uri(path).multipart().file(new MockMultipartFile("file", content));
+        for (var field : fields.entrySet()) {
+            request = request.param(field.getKey(), field.getValue());
+        }
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
     }
 
     protected <T> T read(MvcTestResult result, String path) {

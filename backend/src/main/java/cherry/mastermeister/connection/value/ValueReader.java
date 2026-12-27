@@ -24,11 +24,11 @@ import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
-import java.util.function.Function;
 
 /** 対象DB の値を、やり取りする文字の形に直す（REC-004）。 */
 public final class ValueReader {
@@ -71,17 +71,10 @@ public final class ValueReader {
                 boolean value = rs.getBoolean(index);
                 yield rs.wasNull() ? null : Boolean.toString(value);
             }
-            case DATE ->
-                temporal(
-                        rs, index, (r, i) -> r.getObject(i, LocalDate.class), DateTimeFormatter.ISO_LOCAL_DATE::format);
-            case TIME -> temporal(rs, index, (r, i) -> r.getObject(i, LocalTime.class), TIME::format);
-            case DATETIME -> temporal(rs, index, (r, i) -> r.getObject(i, LocalDateTime.class), DATETIME::format);
-            case DATETIME_TZ ->
-                temporal(
-                        rs,
-                        index,
-                        dialect::readInstant,
-                        value -> DATETIME.format(value.withOffsetSameInstant(ZoneOffset.UTC)) + "Z");
+            case DATE -> temporal(rs, index, (r, i) -> r.getObject(i, LocalDate.class));
+            case TIME -> temporal(rs, index, (r, i) -> r.getObject(i, LocalTime.class));
+            case DATETIME -> temporal(rs, index, (r, i) -> r.getObject(i, LocalDateTime.class));
+            case DATETIME_TZ -> temporal(rs, index, dialect::readInstant);
             case BINARY -> rs.getInt(index) == 0 ? null : "";
         };
     }
@@ -90,12 +83,23 @@ public final class ValueReader {
         T get(ResultSet rs, int index) throws SQLException;
     }
 
-    private static <T> String temporal(ResultSet rs, int index, Getter<T> getter, Function<T, String> format)
-            throws SQLException {
+    /** {@link ValueParser} が返した値を、文字の形に直す。 */
+    public static String format(Object value) {
+        return switch (value) {
+            case BigDecimal decimal -> decimal.toPlainString();
+            case LocalDate date -> DateTimeFormatter.ISO_LOCAL_DATE.format(date);
+            case LocalTime time -> TIME.format(time);
+            case LocalDateTime dateTime -> DATETIME.format(dateTime);
+            case OffsetDateTime instant -> DATETIME.format(instant.withOffsetSameInstant(ZoneOffset.UTC)) + "Z";
+            default -> value.toString();
+        };
+    }
+
+    private static String temporal(ResultSet rs, int index, Getter<?> getter) throws SQLException {
         try {
-            T value = getter.get(rs, index);
+            Object value = getter.get(rs, index);
             // MariaDB のドライバーは 0000-00-00 を NULL として返す。本当の NULL なら、文字で読んでも NULL になる
-            return value == null ? rs.getString(index) : format.apply(value);
+            return value == null ? rs.getString(index) : format(value);
         } catch (SQLException | DateTimeException e) {
             // MySQL の 0000-00-00 など、日時として読めない値。そのセルだけ文字のまま出す
             return rs.getString(index);

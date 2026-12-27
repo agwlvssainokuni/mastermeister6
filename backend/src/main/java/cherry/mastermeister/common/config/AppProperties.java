@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.util.unit.DataSize;
 
 /**
  * アプリの設定（PLT-010・PLT-011）。環境変数の名前との対応は application.yaml に書く。
@@ -36,6 +37,7 @@ public record AppProperties(
         Credential credential,
         Target target,
         Records records,
+        Csv csv,
         Audit audit) {
 
     public AppProperties {
@@ -177,6 +179,23 @@ public record AppProperties(
 
         public Records {
             require(maxChanges >= 1 && maxChanges <= 10_000, "MM_RECORDS_MAX_CHANGES は 1〜10000 にしてください");
+        }
+    }
+
+    /**
+     * CSV の出力と取込（REC-040・REC-041）。
+     *
+     * @param maxExportRows 出力できる行の数。取り込む CSV の行の数の上限も兼ねる
+     */
+    public record Csv(int maxExportRows, DataSize maxImportSize) {
+
+        public Csv {
+            require(maxExportRows >= 1 && maxExportRows <= 10_000_000, "MM_CSV_MAX_EXPORT_ROWS は 1〜10000000 にしてください");
+            require(
+                    maxImportSize != null
+                            && maxImportSize.toKilobytes() >= 1
+                            && maxImportSize.compareTo(DataSize.ofMegabytes(100)) <= 0,
+                    "MM_CSV_MAX_IMPORT_SIZE は 1KB〜100MB にしてください");
         }
     }
 

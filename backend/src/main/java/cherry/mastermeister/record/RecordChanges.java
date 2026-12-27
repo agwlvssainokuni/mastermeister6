@@ -84,6 +84,17 @@ final class RecordChanges {
         if (changes.size() > maxChanges) {
             throw ApiException.validation("changes", FieldError.OUT_OF_RANGE);
         }
+        Checked checked = check(table, changes);
+        if (!checked.errors().isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, List.of(), Map.of("rowErrors", checked.errors()), null);
+        }
+        return checked.changes();
+    }
+
+    /** 確かめた結果。誤りがあるときの changes は、使ってはならない */
+    record Checked(List<Prepared> changes, List<RowError> errors) {}
+
+    static Checked check(RecordTable table, List<Change> changes) {
         RecordChanges checker = new RecordChanges(table);
         List<Prepared> result = new ArrayList<>();
         Set<Map<String, Object>> keys = new HashSet<>();
@@ -99,11 +110,7 @@ final class RecordChanges {
             }
             result.add(prepared);
         }
-        if (!checker.errors.isEmpty()) {
-            throw new ApiException(
-                    ErrorCode.VALIDATION_FAILED, List.of(), Map.of("rowErrors", List.copyOf(checker.errors)), null);
-        }
-        return result;
+        return new Checked(result, List.copyOf(checker.errors));
     }
 
     private void error(int index, String column, String reason) {

@@ -72,7 +72,7 @@ class RecordApplyService {
                 .connection(connectionId)
                 .target(target.name());
         try {
-            if (!RecordDefinition.of(target.table()).version().equals(request.definitionVersion())) {
+            if (!RecordDefinition.of(target).version().equals(request.definitionVersion())) {
                 throw new ApiException(ErrorCode.REVISION_CHANGED);
             }
             List<Prepared> changes = RecordChanges.prepare(

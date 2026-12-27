@@ -95,16 +95,19 @@ class RecordController {
     private final Customizations customizations;
     private final RecordService records;
     private final RecordApplyService applyService;
+    private final ReferenceService references;
 
     RecordController(
             AccessService accessService,
             Customizations customizations,
             RecordService records,
-            RecordApplyService applyService) {
+            RecordApplyService applyService,
+            ReferenceService references) {
         this.accessService = accessService;
         this.customizations = customizations;
         this.records = records;
         this.applyService = applyService;
+        this.references = references;
     }
 
     @GetMapping
@@ -188,6 +191,14 @@ class RecordController {
             @PathVariable long connectionId, @RequestBody SearchRequest body, @AuthenticationPrincipal LoginUser user) {
         RecordQuery query = new RecordQuery(body.conditions(), body.where(), body.sort(), body.orderBy());
         return records.search(user.id(), connectionId, body.schema(), body.table(), query, body.page(), body.size());
+    }
+
+    @PostMapping("/{connectionId}/references/search")
+    ReferenceService.Page references(
+            @PathVariable long connectionId,
+            @RequestBody ReferenceService.Request body,
+            @AuthenticationPrincipal LoginUser user) {
+        return references.search(user.id(), connectionId, body);
     }
 
     @PostMapping("/{connectionId}/records/get")

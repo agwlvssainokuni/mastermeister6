@@ -24,6 +24,7 @@ import cherry.mastermeister.record.customization.TableCustomization.SortKey;
 import cherry.mastermeister.record.customization.TableCustomization.Validation;
 import cherry.mastermeister.record.customization.Widget;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 画面に渡す、テーブルの定義（REC-002）。
@@ -63,9 +64,28 @@ record RecordDefinition(
             List<Option> options,
             List<Validation> validations,
             Restriction updateRestriction,
-            Restriction insertRestriction) {}
+            Restriction insertRestriction,
+            ReferenceView reference) {}
 
-    static RecordDefinition of(RecordTable table) {
+    /**
+     * 値を選べる参照先（REC-030）。
+     *
+     * @param columns 1行を選ぶと、いっしょに値の入る列
+     */
+    record ReferenceView(List<String> columns, String schema, String table, Label label, String remarks) {
+
+        private static ReferenceView of(Reference reference) {
+            return new ReferenceView(
+                    reference.columns(),
+                    reference.target().table().schema(),
+                    reference.target().table().name(),
+                    reference.target().custom().label(),
+                    reference.target().table().remarks());
+        }
+    }
+
+    static RecordDefinition of(RecordTables.Target target) {
+        RecordTable table = target.table();
         List<String> primaryKey = table.visiblePrimaryKey();
         List<Column> columns = table.columns().stream()
                 .map(column -> new Column(
@@ -86,7 +106,10 @@ record RecordDefinition(
                         column.custom().options(),
                         column.custom().validations(),
                         column.update(),
-                        column.insert()))
+                        column.insert(),
+                        Optional.ofNullable(target.references().get(column.name()))
+                                .map(ReferenceView::of)
+                                .orElse(null)))
                 .toList();
         RecordDefinition definition = new RecordDefinition(
                 "",

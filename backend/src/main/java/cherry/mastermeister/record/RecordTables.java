@@ -19,14 +19,18 @@ import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.dialect.Dialect;
 import cherry.mastermeister.permission.AccessService;
 import cherry.mastermeister.permission.AccessService.Access;
+import cherry.mastermeister.permission.TableAccess;
 import cherry.mastermeister.record.customization.Customizations;
+import java.util.Map;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /** 利用者が使えるテーブルを、カスタマイズ定義を重ねて返す。行の API は、必ずここを通す。 */
 @Component
 class RecordTables {
 
-    record Target(TargetConnection connection, RecordTable table) {
+    /** @param references 列の名前ごとの参照先（REC-030） */
+    record Target(TargetConnection connection, RecordTable table, Map<String, Reference> references) {
 
         Dialect dialect() {
             return connection.getDbType().dialect();
@@ -34,6 +38,11 @@ class RecordTables {
 
         String name() {
             return table.table().schema() + "." + table.table().name();
+        }
+
+        /** 引用符で囲んだ、SQL に書くテーブルの名前 */
+        String sqlName() {
+            return dialect().qualified(table.table().schema(), table.table().name());
         }
     }
 
@@ -48,10 +57,11 @@ class RecordTables {
     /** 無い場合と見えない場合を区別せず、404 にする。 */
     Target require(long userId, long connectionId, String schema, String table) {
         Access access = accessService.require(userId, connectionId);
-        return new Target(
-                access.connection(),
-                new RecordTable(
-                        access.require(schema, table),
-                        customizations.get(connectionId).table(schema, table)));
+        Customizations.Loaded custom = customizations.get(connectionId);
+        Function<TableAccess, RecordTable> open = found -> new RecordTable(
+                found, custom.table(found.table().schema(), found.table().name()));
+        TableAccess found = access.require(schema, table);
+        RecordTable opened = open.apply(found);
+        return new Target(access.connection(), opened, Reference.of(found, opened, access.tables(), open));
     }
 }

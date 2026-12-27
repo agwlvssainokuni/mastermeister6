@@ -25,6 +25,12 @@ public class MariaDbDialect extends MySqlDialect {
         return "jdbc:mariadb://" + host + ":" + port + "/" + database;
     }
 
+    /** MariaDB のドライバーは、負の数を受け付けず、行の数で指定する。 */
+    @Override
+    public int streamingFetchSize() {
+        return 500;
+    }
+
     @Override
     public Map<String, String> fixedParameters() {
         return Map.of(

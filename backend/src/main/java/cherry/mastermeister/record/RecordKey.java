@@ -56,11 +56,16 @@ record RecordKey(Map<String, Object> values) {
 
     /** {@code WHERE} から始まる句 */
     Sql where(Dialect dialect) {
+        return new Sql().append(" WHERE ").append(condition(dialect));
+    }
+
+    /** この行だけに当たる条件。かっこで囲んである */
+    Sql condition(Dialect dialect) {
         Sql sql = new Sql();
-        values.forEach((name, value) -> sql.append(sql.isEmpty() ? " WHERE " : " AND ")
+        values.forEach((name, value) -> sql.append(sql.isEmpty() ? "(" : " AND ")
                 .append(dialect.quote(name) + " = ")
                 .value(value));
-        return sql;
+        return sql.append(")");
     }
 
     /** @param lock 読んだ行を、トランザクションの終わりまで排他するか */
@@ -77,7 +82,7 @@ record RecordKey(Map<String, Object> values) {
             statement.setQueryTimeout((int) timeout.toSeconds());
             sql.bind(dialect, statement);
             try (ResultSet rs = statement.executeQuery()) {
-                return rs.next() ? Optional.of(RecordRow.read(dialect, rs, target.table(), true)) : Optional.empty();
+                return rs.next() ? Optional.of(RecordRow.read(dialect, rs, target.table())) : Optional.empty();
             }
         }
     }

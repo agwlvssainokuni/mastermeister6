@@ -88,6 +88,9 @@ public interface Dialect {
     default void bind(PreparedStatement statement, int index, Object value) throws SQLException {
         switch (value) {
             case String text -> statement.setString(index, text);
+            // PostgreSQL では、numeric で渡すと整数の列の索引が使われない
+            case BigInteger integer
+            when integer.bitLength() < Long.SIZE -> statement.setLong(index, integer.longValue());
             case BigInteger integer -> statement.setBigDecimal(index, new BigDecimal(integer));
             case BigDecimal decimal -> statement.setBigDecimal(index, decimal);
             case Boolean bool -> statement.setBoolean(index, bool);
@@ -104,6 +107,16 @@ public interface Dialect {
     /** {@code LIKE} の左に置く式。文字の型でないもの（PostgreSQL の列挙型など）は、文字に直す。 */
     default String likeOperand(String quotedColumn, String typeName) {
         return quotedColumn;
+    }
+
+    /** 文字に直す式。数や UUID の列を、一部の文字で探すときに使う。 */
+    default String castToText(String expression) {
+        return "CAST(" + expression + " AS VARCHAR)";
+    }
+
+    /** 行を少しずつ受け取るための、{@code setFetchSize} の値。全部をメモリに載せないようにする。 */
+    default int streamingFetchSize() {
+        return 500;
     }
 
     /** 書き込みを断られた理由。値や構造のせいでなければ空。 */

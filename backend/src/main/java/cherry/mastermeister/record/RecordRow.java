@@ -48,8 +48,7 @@ public record RecordRow(
                         .toList());
     }
 
-    /** @param full 長い値も切らずに返すか */
-    static RecordRow read(Dialect dialect, ResultSet rs, RecordTable table, boolean full) throws SQLException {
+    static RecordRow read(Dialect dialect, ResultSet rs, RecordTable table) throws SQLException {
         List<ColumnMeta> readable = table.readable();
         Map<String, String> all = new LinkedHashMap<>();
         for (int i = 0; i < readable.size(); i++) {
@@ -65,20 +64,24 @@ public record RecordRow(
             }
             version = version(all);
         }
-        List<String> truncated = new ArrayList<>();
         Map<String, String> values = new LinkedHashMap<>();
         for (RecordTable.RecordColumn column : table.columns()) {
-            String value = all.get(column.name());
-            if (!full
-                    && value != null
-                    && value.length() > MAX_TEXT
-                    && value.codePointCount(0, value.length()) > MAX_TEXT) {
-                truncated.add(column.name());
-                value = value.substring(0, value.offsetByCodePoints(0, MAX_TEXT));
-            }
-            values.put(column.name(), value);
+            values.put(column.name(), all.get(column.name()));
         }
-        return new RecordRow(key, version, values, truncated);
+        return new RecordRow(key, version, values, List.of());
+    }
+
+    /** 一覧で返すために、長い値を切ったもの */
+    RecordRow shortened() {
+        List<String> cut = new ArrayList<>();
+        Map<String, String> result = new LinkedHashMap<>(values);
+        values.forEach((name, value) -> {
+            if (value != null && value.length() > MAX_TEXT && value.codePointCount(0, value.length()) > MAX_TEXT) {
+                cut.add(name);
+                result.put(name, value.substring(0, value.offsetByCodePoints(0, MAX_TEXT)));
+            }
+        });
+        return cut.isEmpty() ? this : new RecordRow(key, rowVersion, result, cut);
     }
 
     /** 値の区切りで取り違えないよう、長さを付けてつなぐ。 */

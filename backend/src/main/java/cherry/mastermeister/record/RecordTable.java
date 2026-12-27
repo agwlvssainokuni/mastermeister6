@@ -19,6 +19,7 @@ import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.schema.TableMeta;
 import cherry.mastermeister.permission.TableAccess;
 import cherry.mastermeister.permission.TableAccess.Restriction;
+import cherry.mastermeister.record.customization.Label;
 import cherry.mastermeister.record.customization.TableCustomization;
 import cherry.mastermeister.record.customization.TableCustomization.ColumnCustomization;
 import cherry.mastermeister.record.customization.TableCustomization.SortKey;
@@ -96,6 +97,18 @@ final class RecordTable {
     /** 読める列のすべて。隠した列も含む。行の版（rowVersion）と、手入力の条件で使う */
     List<ColumnMeta> readable() {
         return access.readableColumns();
+    }
+
+    /** 名前の順に並べた、読める列。読めない列は抜ける */
+    List<ColumnMeta> readable(List<String> names) {
+        return names.stream()
+                .flatMap(name ->
+                        readable().stream().filter(column -> column.name().equals(name)))
+                .toList();
+    }
+
+    Label labelOf(ColumnMeta column) {
+        return customOf(column).label();
     }
 
     List<SortKey> defaultSort() {

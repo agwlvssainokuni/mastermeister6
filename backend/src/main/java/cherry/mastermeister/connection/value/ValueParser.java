@@ -161,8 +161,12 @@ public final class ValueParser {
         return digits.length();
     }
 
-    /** 同じ値か。数は、書き方（1 と 1.0）が違っても同じとみなす。 */
+    /** 同じ値か。数の書き方（1 と 1.0）や、時点の時差の書き方が違っても、同じとみなす。 */
     public static boolean same(Object a, Object b) {
-        return a instanceof BigDecimal x && b instanceof BigDecimal y ? x.compareTo(y) == 0 : a.equals(b);
+        return switch (a) {
+            case BigDecimal x when b instanceof BigDecimal y -> x.compareTo(y) == 0;
+            case OffsetDateTime x when b instanceof OffsetDateTime y -> x.isEqual(y);
+            default -> a.equals(b);
+        };
     }
 }
