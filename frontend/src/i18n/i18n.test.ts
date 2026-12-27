@@ -41,7 +41,8 @@ it('埋め込む値が、日本語と英語で同じ', () => {
 it('英語の文言に、日本語が残っていない', () => {
   // 言語の切り替えだけは、切り替えた先の言語で書く
   const left = [...english].filter(
-    ([key, text]) => key !== 'shell.otherLanguage' && /[\u3040-\u30ff\u4e00-\u9fff]/.test(text),
+    ([key, text]) =>
+      !['shell.otherLanguage', 'profile.languages.ja'].includes(key) && /[\u3040-\u30ff\u4e00-\u9fff]/.test(text),
   )
   expect(left).toEqual([])
 })

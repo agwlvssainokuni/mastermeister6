@@ -10,6 +10,7 @@
     "import/no-unassigned-import": "off",
     "import/no-named-as-default-member": "off",
     "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/control-has-associated-label": "off",
     "no-shadow": "off"
   },
   "ignorePatterns": ["src/mock", "dist", "node_modules", "test-results", "playwright-report"]

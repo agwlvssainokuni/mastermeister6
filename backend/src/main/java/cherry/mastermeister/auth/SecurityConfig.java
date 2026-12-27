@@ -121,7 +121,11 @@ class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/auth/login",
                                 "/api/auth/session/refresh",
-                                "/api/auth/session/logout")
+                                "/api/auth/session/logout",
+                                "/api/registration/**",
+                                "/api/password-reset/**")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/public-settings")
                         .permitAll()
                         .requestMatchers("/api/admin/**")
                         .hasRole("ADMIN")

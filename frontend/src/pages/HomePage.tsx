@@ -15,6 +15,7 @@
  */
 import './HomePage.css'
 import { Alert, Icon, type IconName } from 'make-you-chic-ui'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useConnections } from '../app/connections'
@@ -34,6 +35,9 @@ export function HomePage() {
   const { t } = useTranslation()
   const user = useUser()
   const { connections, current } = useConnections()
+  // 開くたびに読み直し、後から付いた権限をすぐに見せる
+  const { reload } = connections
+  useEffect(() => reload(), [reload])
   return (
     <Page title={t('home.title')}>
       <h2>{t('shell.business')}</h2>
@@ -79,6 +83,7 @@ export function HomePage() {
           <h2>{t('shell.admin')}</h2>
           <Cards
             entries={[
+              { path: '/admin/users', title: t('home.usersTitle'), icon: 'users', text: t('home.usersText') },
               {
                 path: '/admin/connections',
                 title: t('home.connectionsTitle'),

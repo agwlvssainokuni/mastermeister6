@@ -21,11 +21,10 @@ import { toApiError, type ApiError } from '../../api/problem'
 import type { AdminConnection, ImportResult } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { useConnections } from '../../app/connections'
-import { useUser } from '../../app/session'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Page } from '../../components/Page'
 import { ErrorAlert, Loadable, Loading } from '../../components/Status'
-import { browserTimeZone, formatInstant } from '../../components/value'
+import { useDateTime } from '../../components/useDateTime'
 import { ConnectionForm } from './ConnectionForm'
 import { ImportResultDialog } from './ImportResultDialog'
 import { DB_LABEL } from './dbTypes'
@@ -145,9 +144,7 @@ interface ConnectionTableProps {
 
 function ConnectionTable(props: ConnectionTableProps) {
   const { t } = useTranslation()
-  const timeZone = useUser().timeZone ?? browserTimeZone()
-  // 秒より下は、最後の取込の時刻としては細かすぎる
-  const importedAt = (value: string) => formatInstant(value.replace(/\.\d+Z$/, 'Z'), timeZone)
+  const dateTime = useDateTime()
   return (
     <table className="list-table" aria-label={t('connections.title')}>
       <thead>
@@ -171,7 +168,7 @@ function ConnectionTable(props: ConnectionTableProps) {
             </td>
             <td>
               {connection.importedAt ? (
-                importedAt(connection.importedAt)
+                dateTime(connection.importedAt)
               ) : (
                 <span className="muted">{t('connections.notImported')}</span>
               )}

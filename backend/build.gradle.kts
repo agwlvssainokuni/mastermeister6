@@ -47,6 +47,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("com.github.ben-manes.caffeine:caffeine")
+    implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation(libs.cherry.mustache)
     implementation(libs.jsqlparser)
     implementation(libs.logstash.logback.encoder)
 
@@ -68,6 +70,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-mysql")
     testImplementation("org.testcontainers:testcontainers-mariadb")
     testImplementation("com.h2database:h2")
+    testImplementation(libs.greenmail)
     testImplementation(libs.jqwik)
     testImplementation(libs.archunit)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
@@ -80,6 +83,13 @@ tasks.withType<JavaCompile>().configureEach {
 
 // ---- 画面のビルド（npm） ----
 
+// Gradle のデーモンは、別の場所（IDE など）から PATH の違うまま起動されていることがある。
+// 名前だけを渡すとデーモンの PATH で探されるため、実行した側の PATH から場所を決める
+val npm: String = System.getenv("PATH").orEmpty().split(File.pathSeparator)
+    .map { File(it, "npm") }
+    .firstOrNull { it.canExecute() }
+    ?.path ?: "npm"
+
 // npm が入れ終わりに書くファイル。node_modules の全体を出力にすると、何万個ものファイルを読んでしまう
 val npmMarker = "node_modules/.package-lock.json"
 
@@ -90,7 +100,7 @@ val uiKitInstall = tasks.register<Exec>("uiKitInstall") {
     group = "frontend"
     description = "make-you-chic-ui の依存を lockfile どおりに入れる"
     workingDir = uiKitDir
-    commandLine("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+    commandLine(npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund")
     inputs.file(uiKitDir.resolve("package-lock.json"))
     outputs.file(uiKitDir.resolve(npmMarker))
 }
@@ -100,7 +110,7 @@ val uiKitBuild = tasks.register<Exec>("uiKitBuild") {
     description = "make-you-chic-ui をビルドする"
     dependsOn(uiKitInstall)
     workingDir = uiKitDir
-    commandLine("npm", "run", "build")
+    commandLine(npm, "run", "build")
     inputs.dir(uiKitDir.resolve("packages/make-you-chic-ui/src"))
     inputs.file(uiKitDir.resolve("packages/make-you-chic-ui/package.json"))
     outputs.dir(uiKitDir.resolve("packages/make-you-chic-ui/dist"))
@@ -111,7 +121,7 @@ val frontendInstall = tasks.register<Exec>("frontendInstall") {
     description = "画面の依存を lockfile どおりに入れる"
     dependsOn(uiKitBuild)
     workingDir = frontendDir
-    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    commandLine(npm, "ci", "--no-audit", "--no-fund")
     inputs.file(frontendDir.resolve("package-lock.json"))
     outputs.file(frontendDir.resolve(npmMarker))
 }
@@ -121,7 +131,7 @@ fun frontendTask(name: String, script: String, text: String) = tasks.register<Ex
     description = text
     dependsOn(frontendInstall)
     workingDir = frontendDir
-    commandLine("npm", "run", script)
+    commandLine(npm, "run", script)
 }
 
 frontendTask("frontendFormatCheck", "format:check", "画面の書式を確かめる（Prettier）")
@@ -208,7 +218,7 @@ tasks.register<Exec>("e2eTest") {
     description = "WAR をブラウザで操作して確かめる（Playwright）。初めての1回は npx playwright install chromium が要る"
     dependsOn(tasks.bootWar)
     workingDir = frontendDir
-    commandLine("npm", "run", "e2e")
+    commandLine(npm, "run", "e2e")
     environment("MM_WAR", tasks.bootWar.get().archiveFile.get().asFile.absolutePath)
     doFirst { environment("H2_JAR", h2Jar.get().absolutePath) }
 }

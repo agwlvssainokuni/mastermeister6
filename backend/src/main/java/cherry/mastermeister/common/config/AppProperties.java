@@ -28,7 +28,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>値が正しくないときは起動を止める。例外の文言には環境変数の名前と直し方だけを入れ、値は入れない。
  */
 @ConfigurationProperties("mm")
-public record AppProperties(String baseUrl, Auth auth, Credential credential, Target target, Audit audit) {
+public record AppProperties(
+        String baseUrl, Auth auth, Account account, Mail mail, Credential credential, Target target, Audit audit) {
 
     public AppProperties {
         require(baseUrl != null && baseUrl.matches("https?://[^\\s?#@]+"), "MM_BASE_URL は http か https の URL にしてください");
@@ -85,6 +86,36 @@ public record AppProperties(String baseUrl, Auth auth, Credential credential, Ta
         @Override
         public String toString() {
             return "Auth[***]";
+        }
+    }
+
+    public record Account(Duration invitationValidity, Duration passwordResetValidity) {
+
+        public Account {
+            require(positive(invitationValidity), "MM_INVITATION_VALIDITY は 0 より長くしてください");
+            require(positive(passwordResetValidity), "MM_PASSWORD_RESET_VALIDITY は 0 より長くしてください");
+        }
+    }
+
+    /** メールの送信。host が空なら送れない（招待と再設定の依頼は 503 になる）。 */
+    public record Mail(String host, int port, String username, String password, boolean starttls, String from) {
+
+        public Mail {
+            if (host != null && !host.isBlank()) {
+                require(port >= 1 && port <= 65535, "MM_SMTP_PORT は 1〜65535 にしてください");
+                require(
+                        from != null && from.matches("[^\\s@<>]+@[^\\s@<>]+"),
+                        "MM_SMTP_HOST を設定したときは、MM_MAIL_FROM に差出人のメールアドレスを設定してください");
+            }
+        }
+
+        public boolean configured() {
+            return host != null && !host.isBlank();
+        }
+
+        @Override
+        public String toString() {
+            return "Mail[***]";
         }
     }
 

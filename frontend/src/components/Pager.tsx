@@ -54,22 +54,24 @@ export function Pager({ page, size, total, sizes, onChange }: PagerProps) {
           </span>
         </span>
       )}
-      <span className="pager-page">
-        <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onChange(1, size)}>
-          {t('records.first')}
-        </Button>
-        <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onChange(page - 1, size)}>
-          {t('records.previous')}
-        </Button>
-        <PageInput key={page} page={page} pages={pages} onChange={(value) => onChange(value, size)} />
-        <span>{t('records.pageOf', { pages: number(pages) })}</span>
-        <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onChange(page + 1, size)}>
-          {t('records.next')}
-        </Button>
-        <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onChange(pages, size)}>
-          {t('records.last')}
-        </Button>
-      </span>
+      {(sizes || pages > 1) && (
+        <span className="pager-page">
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onChange(1, size)}>
+            {t('records.first')}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => onChange(page - 1, size)}>
+            {t('records.previous')}
+          </Button>
+          <PageInput key={page} page={page} pages={pages} onChange={(value) => onChange(value, size)} />
+          <span>{t('records.pageOf', { pages: number(pages) })}</span>
+          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onChange(page + 1, size)}>
+            {t('records.next')}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => onChange(pages, size)}>
+            {t('records.last')}
+          </Button>
+        </span>
+      )}
     </div>
   )
 }

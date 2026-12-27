@@ -34,6 +34,16 @@ docker compose --profile targets up -d
 
 「接続」の画面で登録して取り込み、「権限」の画面で自分に権限を付けると、「データ」に出てきます。
 
+### メール
+
+利用者の招待と、パスワードの再設定にはメールが要ります。手元では Mailpit で受け取れます。
+
+```sh
+docker compose --profile mail up -d     # 届いたメールは http://localhost:16080 で見る
+```
+
+`.env.example` の `MM_SMTP_HOST` などは、この Mailpit に合わせてあります。
+
 ## 開発
 
 ```sh

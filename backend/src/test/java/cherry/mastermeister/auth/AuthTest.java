@@ -47,12 +47,12 @@ class AuthTest extends ApiTest {
         return mvc.post()
                 .uri("/api/auth/session/refresh")
                 .header(HttpHeaders.ORIGIN, "http://localhost")
-                .cookie(new Cookie(AuthController.COOKIE, token))
+                .cookie(new Cookie(SessionResponses.COOKIE, token))
                 .exchange();
     }
 
     private static String cookieOf(MvcTestResult result) {
-        return result.getResponse().getCookie(AuthController.COOKIE).getValue();
+        return result.getResponse().getCookie(SessionResponses.COOKIE).getValue();
     }
 
     @Test
@@ -67,7 +67,7 @@ class AuthTest extends ApiTest {
         assertThat(result.getResponse().getHeader(HttpHeaders.SET_COOKIE))
                 .contains("HttpOnly", "Secure", "SameSite=Strict", "Path=/api/auth/session");
         assertThat(audits()).containsExactly("LOGIN:SUCCESS");
-        assertThat(get("/api/me", read(result, "$.accessToken"))).hasStatusOk();
+        assertThat(get("/api/me/preferences", read(result, "$.accessToken"))).hasStatusOk();
     }
 
     @Test
@@ -94,7 +94,7 @@ class AuthTest extends ApiTest {
                         "LOGIN:FAILURE:UNKNOWN_USER",
                         "LOGIN:FAILURE:SUSPENDED",
                         "LOGIN:FAILURE:PASSWORD_MISMATCH");
-        assertThat(auditEvents.findAll().get(1).getDetail()).contains("n***@example.com");
+        assertThat(auditEvents().get(1).getDetail()).contains("n***@example.com");
     }
 
     @Test
@@ -141,11 +141,11 @@ class AuthTest extends ApiTest {
         String token = tokenOf(EMAIL);
 
         clock.advance(Duration.ofMinutes(10).minusSeconds(1));
-        assertThat(get("/api/me", token)).hasStatusOk();
+        assertThat(get("/api/me/preferences", token)).hasStatusOk();
         clock.advance(Duration.ofSeconds(1));
-        assertThat(get("/api/me", token)).hasStatus(401);
-        assertThat(get("/api/me", token + "x")).hasStatus(401);
-        assertThat(get("/api/me", null)).hasStatus(401);
+        assertThat(get("/api/me/preferences", token)).hasStatus(401);
+        assertThat(get("/api/me/preferences", token + "x")).hasStatus(401);
+        assertThat(get("/api/me/preferences", null)).hasStatus(401);
     }
 
     @Test
@@ -161,7 +161,7 @@ class AuthTest extends ApiTest {
 
         user.setSuspended(true);
         users.save(user);
-        assertThat(get("/api/me", token)).hasStatus(401);
+        assertThat(get("/api/me/preferences", token)).hasStatus(401);
     }
 
     @Test
@@ -230,7 +230,8 @@ class AuthTest extends ApiTest {
         String token = cookieOf(login(EMAIL, PASSWORD));
 
         for (String origin : new String[] {null, "https://evil.example.com"}) {
-            var request = mvc.post().uri("/api/auth/session/refresh").cookie(new Cookie(AuthController.COOKIE, token));
+            var request =
+                    mvc.post().uri("/api/auth/session/refresh").cookie(new Cookie(SessionResponses.COOKIE, token));
             MvcTestResult result = (origin == null ? request : request.header(HttpHeaders.ORIGIN, origin)).exchange();
             assertThat(result).hasStatus(403);
         }
@@ -245,7 +246,7 @@ class AuthTest extends ApiTest {
         MvcTestResult result = mvc.post()
                 .uri("/api/auth/session/logout")
                 .header(HttpHeaders.ORIGIN, "http://localhost")
-                .cookie(new Cookie(AuthController.COOKIE, token))
+                .cookie(new Cookie(SessionResponses.COOKIE, token))
                 .exchange();
 
         assertThat(result).hasStatus(204);

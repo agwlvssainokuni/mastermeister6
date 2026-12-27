@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import { vi } from 'vitest'
+import type { User } from '../api/client'
 
 export interface Sent {
   method: string
@@ -24,13 +25,14 @@ export interface Sent {
 
 export type Handler = (request: Sent) => { status: number; body?: unknown } | undefined
 
-export const USER = {
+export const USER: User = {
   id: 1,
+  email: 'hanako@example.com',
   displayName: '佐藤 花子',
   admin: false,
-  language: null,
-  theme: null,
-  fontSize: null,
+  language: 'ja',
+  theme: 'light',
+  fontSize: 'md',
   timeZone: 'Asia/Tokyo',
 }
 

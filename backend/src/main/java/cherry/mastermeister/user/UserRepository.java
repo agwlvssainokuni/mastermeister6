@@ -15,9 +15,14 @@
  */
 package cherry.mastermeister.user;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -26,4 +31,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByAdminTrueAndSuspendedFalse();
 
     List<User> findAllByOrderByDisplayNameAscIdAsc();
+
+    /** @param text 小文字にそろえた、氏名かメールアドレスの一部。空ならすべて */
+    @Query("select u from User u where locate(:text, lower(u.displayName)) > 0 or locate(:text, u.email) > 0"
+            + " or :text = ''")
+    Page<User> search(String text, Pageable pageable);
+
+    /** 有効な管理者の行を、いつも同じ順で排他する。人数を変える操作は、必ずこれを先に呼ぶ（USR-021）。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.admin = true and u.suspended = false order by u.id")
+    List<User> lockActiveAdmins();
 }

@@ -13,37 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AxeBuilder } from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-
-const ADMIN = { email: 'admin@example.com', password: 'e2e-admin-passphrase' }
-
-/** 画面の誤りと、CSP に止められた読み込みを見逃さない */
-function watchErrors(page: Page): string[] {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  page.on('console', (message) => {
-    // API の 400 と 401 は、入力の誤りとログインの前に出るもので、画面の誤りではない
-    const expected = message.location().url.includes('/api/') && /status of 40[01]/.test(message.text())
-    if (message.type() === 'error' && !expected) {
-      errors.push(`${message.text()} ${message.location().url}`)
-    }
-  })
-  return errors
-}
-
-async function login(page: Page) {
-  await page.getByLabel('メールアドレス').fill(ADMIN.email)
-  await page.getByLabel('パスワード').fill(ADMIN.password)
-  await page.getByRole('button', { name: 'ログイン' }).click()
-}
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
-    .analyze()
-  expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([])
-}
+import { expect, test } from '@playwright/test'
+import { ADMIN, expectAccessible, login, watchErrors } from './helpers'
 
 test('接続を登録して、取り込んで、権限を付けると、行を見られる', async ({ page }) => {
   const errors = watchErrors(page)
@@ -99,6 +70,10 @@ test('接続を登録して、取り込んで、権限を付けると、行を�
   await page.getByRole('link', { name: 'テーブルの一覧' }).click()
   await page.getByRole('link', { name: 'orders' }).click()
   await expect(page.getByText('1–50 / 120 件')).toBeVisible()
+  // ページ番号の欄が、隣のボタンに重なっていない
+  const input = (await page.getByLabel('ページ', { exact: true }).boundingBox())!
+  const next = (await page.getByRole('button', { name: '次へ' }).boundingBox())!
+  expect(input.x + input.width).toBeLessThanOrEqual(next.x)
   await expect(page.getByText('2026-12-27 09:30:00').first()).toBeVisible()
   await expectAccessible(page)
 

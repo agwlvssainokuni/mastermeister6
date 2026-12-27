@@ -19,19 +19,14 @@ import cherry.mastermeister.audit.AuditEntry;
 import cherry.mastermeister.audit.AuditService;
 import cherry.mastermeister.audit.AuditType;
 import cherry.mastermeister.common.config.AppProperties;
+import cherry.mastermeister.common.security.OpaqueTokens;
 import cherry.mastermeister.user.User;
 import cherry.mastermeister.user.UserRepository;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -68,7 +63,6 @@ public class TokenService {
     private final JwtEncoder jwtEncoder;
     private final AppProperties.Auth properties;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
 
     TokenService(
             RefreshTokenRepository repository,
@@ -92,11 +86,9 @@ public class TokenService {
 
     private Issued issue(User user, String familyId) {
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String refreshToken = OpaqueTokens.create();
         repository.save(new RefreshToken(
-                user.getId(), familyId, hash(refreshToken), now, now.plus(properties.refreshTokenTtl())));
+                user.getId(), familyId, OpaqueTokens.hash(refreshToken), now, now.plus(properties.refreshTokenTtl())));
 
         Instant accessExpiresAt = now.plus(properties.accessTokenTtl());
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -158,15 +150,6 @@ public class TokenService {
     private Optional<RefreshToken> find(String refreshToken) {
         return refreshToken == null || refreshToken.isBlank()
                 ? Optional.empty()
-                : repository.lockByTokenHash(hash(refreshToken));
-    }
-
-    static String hash(String value) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+                : repository.lockByTokenHash(OpaqueTokens.hash(refreshToken));
     }
 }

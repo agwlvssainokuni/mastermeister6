@@ -49,6 +49,11 @@ export default defineConfig({
         // テスト専用の鍵。文字 0 を 32 個並べたもの
         MM_JWT_SECRET: Buffer.from('0'.repeat(32)).toString('base64'),
         MM_CREDENTIAL_KEYS: `1:${Buffer.from('0'.repeat(32)).toString('base64')}`,
+        // 受け取るのは e2e/smtp.ts
+        MM_SMTP_HOST: '127.0.0.1',
+        MM_SMTP_PORT: '18025',
+        MM_MAIL_FROM: 'noreply@example.com',
+        MM_AUTH_REQUESTS_PER_MINUTE: '1000',
         MM_INITIAL_ADMIN_EMAIL: 'admin@example.com',
         MM_INITIAL_ADMIN_PASSWORD: 'e2e-admin-passphrase',
       },

@@ -71,7 +71,7 @@ class ConnectionAdminTest extends ApiTest {
         MvcTestResult updated =
                 put("/api/admin/connections/" + id, admin, settings(Map.of("port", 15432, "password", "")));
         assertThat(updated).hasStatusOk();
-        assertThat(auditEvents.findAll().getLast().getDetail()).isEqualTo("{\"changed\":[\"port\"]}");
+        assertThat(auditEvents().getLast().getDetail()).isEqualTo("{\"changed\":[\"port\"]}");
         assertThat(put("/api/admin/connections/" + id, admin, settings(Map.of("type", "MYSQL"))))
                 .hasStatus(400);
     }
@@ -139,6 +139,8 @@ class ConnectionAdminTest extends ApiTest {
     private static CredentialCipher cipher(String keys) {
         return new CredentialCipher(new AppProperties(
                 "http://localhost",
+                null,
+                null,
                 null,
                 new AppProperties.Credential(keys, null),
                 new AppProperties.Target(Duration.ofSeconds(1), 1),

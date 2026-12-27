@@ -32,8 +32,8 @@ import { toApiError } from '../api/problem'
 import type { Connection } from '../api/types'
 import { useApi } from '../api/useApi'
 import { problemText } from '../components/problemText'
-import { changeLanguage, currentLanguage } from '../i18n'
 import { chooseConnection, ConnectionContext, rememberConnection } from './connections'
+import { savePreferences, useAppliedPreferences, type Preferences } from './preferences'
 import { useUser } from './session'
 
 /** ログインの後の画面の枠（UI-001・UI-002）。 */
@@ -44,7 +44,8 @@ export function Shell() {
   const { pathname } = useLocation()
   const { connectionId } = useParams()
   const toast = useToast()
-  const { theme, setTheme } = useTheme()
+  const { theme } = useTheme()
+  useAppliedPreferences(user)
   const connections = useApi<Connection[]>({ method: 'GET', path: '/api/connections' })
   const list = connections.latest
   const current = useMemo(() => (list ? chooseConnection(list, connectionId) : undefined), [list, connectionId])
@@ -76,19 +77,22 @@ export function Shell() {
       id: 'admin',
       heading: t('shell.admin'),
       items: [
+        item('/admin/users', t('users.title'), 'users'),
+        item('/admin/invitations', t('invitations.title'), 'mail'),
         item('/admin/connections', t('connections.title'), 'settings'),
         item('/admin/permissions', t('permissions.title'), 'shield'),
       ],
     })
   }
 
-  const signOut = async () => {
+  const attempt = async (work: () => Promise<void>) => {
     try {
-      await logout()
+      await work()
     } catch (error) {
       toast.show({ message: problemText(toApiError(error), t).title, variant: 'danger' })
     }
   }
+  const save = (changes: Partial<Preferences>) => void attempt(() => savePreferences(user, changes))
 
   return (
     <ConnectionContext value={context}>
@@ -139,15 +143,17 @@ export function Shell() {
         }
         user={{ name: user.displayName }}
         userMenuItems={[
+          { label: t('preferences.title'), onClick: () => void navigate('/me/preferences') },
+          { label: t('password.title'), onClick: () => void navigate('/me/password') },
           {
             label: theme === 'dark' ? t('shell.lightTheme') : t('shell.darkTheme'),
-            onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+            onClick: () => save({ theme: theme === 'dark' ? 'light' : 'dark' }),
           },
           {
             label: t('shell.otherLanguage'),
-            onClick: () => changeLanguage(currentLanguage() === 'ja' ? 'en' : 'ja'),
+            onClick: () => save({ language: user.language === 'ja' ? 'en' : 'ja' }),
           },
-          { label: t('shell.logout'), onClick: () => void signOut() },
+          { label: t('shell.logout'), onClick: () => void attempt(logout) },
         ]}
       >
         <Outlet />

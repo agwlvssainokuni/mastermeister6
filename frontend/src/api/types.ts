@@ -13,6 +13,37 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { Language } from '../i18n'
+
+export interface PublicSettings {
+  passwordMinLength: number
+  mailAvailable: boolean
+}
+
+export interface UserRow {
+  id: number
+  email: string
+  displayName: string
+  admin: boolean
+  suspended: boolean
+  failureCount: number
+  lockedUntil: string | null
+  language: Language
+  registeredAt: string
+  lastLoginAt: string | null
+}
+
+export interface InvitationRow {
+  id: number
+  email: string
+  language: Language
+  invitedBy: string
+  invitedAt: string
+  expiresAt: string
+  expired: boolean
+  mailStatus: 'SENDING' | 'SENT' | 'FAILED'
+}
+
 export interface Connection {
   id: number
   name: string

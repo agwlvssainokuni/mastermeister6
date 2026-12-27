@@ -98,7 +98,7 @@ class PermissionAdminTest extends ApiTest {
         change("GROUP", groupId, "PRIMARY", "READ", Map.of("schema", "sales", "table", "orders"));
         change("GROUP", groupId, "PRIMARY", "UPDATE", Map.of("schema", "sales", "table", "orders"));
 
-        assertThat(auditEvents.findAll())
+        assertThat(auditEvents())
                 .filteredOn(
                         event -> event.getTarget() != null && event.getTarget().equals("sales.orders"))
                 .last()

@@ -42,7 +42,7 @@ class AuditServiceTest extends ApiTest {
         });
 
         assertThat(audits()).containsExactly("GROUP_CREATED:SUCCESS");
-        assertThat(auditEvents.findAll().getFirst().getDetail()).isEqualTo("{\"name\":\"営業\"}");
+        assertThat(auditEvents().getFirst().getDetail()).isEqualTo("{\"name\":\"営業\"}");
     }
 
     @Test

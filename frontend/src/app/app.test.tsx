@@ -51,6 +51,8 @@ const server: Handler = ({ path, body }) => {
       return password === 'correct'
         ? { status: 200, body: { accessToken: 'token', user: USER } }
         : problem(401, 'AUTHENTICATION_FAILED')
+    case '/api/public-settings':
+      return { status: 200, body: { passwordMinLength: 12, mailAvailable: true } }
     case '/api/connections':
       return { status: 200, body: [{ id: 7, name: '販売管理' }] }
     case '/api/connections/7/tables/definition':
@@ -163,4 +165,73 @@ it('一覧を読めなかったら、理由と「もう一度」を出す', asyn
   await user.click(screen.getByRole('button', { name: 'もう一度' }))
 
   expect(await screen.findByRole('table', { name: 'orders の行' })).toBeInstanceOf(HTMLElement)
+})
+
+it('招待のリンクから登録すると、メールアドレスの入ったログインの画面へ移る（USR-014）', async () => {
+  const user = userEvent.setup()
+  let attempts = 0
+  const sent = await open('/register#token=abc123', (request) => {
+    if (request.path === '/api/registration/verify') {
+      return { status: 200, body: { email: 'jiro@example.com', language: 'en' } }
+    }
+    if (request.path === '/api/registration/complete') {
+      return attempts++ === 0
+        ? problem(400, 'VALIDATION_FAILED', { fieldErrors: [{ field: 'password', reason: 'TOO_COMMON' }] })
+        : { status: 204 }
+    }
+    return server(request)
+  })
+
+  // 招待の言語で出し、アドレス欄からトークンを消す
+  await user.type(await screen.findByLabelText(/^Name/), 'Jiro')
+  expect(window.location.hash).toBe('')
+  await user.type(screen.getByLabelText(/^Password/), 'password1234')
+  await user.type(screen.getByLabelText(/^Confirm/), 'password1234')
+  await user.click(screen.getByRole('button', { name: 'Register' }))
+  expect(await screen.findByText('Commonly used passwords are not allowed.')).toBeInstanceOf(HTMLElement)
+  await user.click(screen.getByRole('button', { name: 'Register' }))
+
+  expect(await screen.findByText('Your registration is complete. Sign in to continue.')).toBeInstanceOf(HTMLElement)
+  expect(screen.getByLabelText<HTMLInputElement>('Email address').value).toBe('jiro@example.com')
+  expect(sent.findLast((request) => request.path === '/api/registration/complete')?.body).toEqual({
+    token: 'abc123',
+    displayName: 'Jiro',
+    password: 'password1234',
+    passwordConfirmation: 'password1234',
+    language: 'en',
+  })
+})
+
+it('使えないリンクでは、入力欄を出さずに理由を伝える', async () => {
+  await open('/password-reset#token=used', (request) =>
+    request.path === '/api/password-reset/verify' ? problem(404, 'NOT_FOUND') : server(request),
+  )
+
+  expect(await screen.findByText('このリンクは使えません')).toBeInstanceOf(HTMLElement)
+  expect(screen.queryByRole('button', { name: 'パスワードを変える' })).toBeNull()
+})
+
+it('保存してある言語とテーマで表示し、変えると保存する（USR-030）', async () => {
+  const user = userEvent.setup()
+  const saved = { ...USER, language: 'en' as const, theme: 'dark' as const }
+  const sent = await open('/', (request) => {
+    if (request.path === '/api/auth/session/refresh')
+      return { status: 200, body: { accessToken: 'token', user: saved } }
+    if (request.path === '/api/me/preferences') return { status: 200, body: { ...saved, ...(request.body as object) } }
+    return server(request)
+  })
+
+  expect(await screen.findByRole('heading', { name: 'Home' })).toBeInstanceOf(HTMLElement)
+  expect(document.documentElement.dataset['theme']).toBe('dark')
+  await user.click(screen.getByRole('button', { name: 'Menu of 佐藤 花子' }))
+  await user.click(screen.getByRole('menuitem', { name: '日本語' }))
+
+  expect(await screen.findByRole('heading', { name: 'ホーム' })).toBeInstanceOf(HTMLElement)
+  expect(sent.find((request) => request.method === 'PUT')?.body).toEqual({
+    displayName: '佐藤 花子',
+    language: 'ja',
+    theme: 'dark',
+    fontSize: 'md',
+    timeZone: 'Asia/Tokyo',
+  })
 })

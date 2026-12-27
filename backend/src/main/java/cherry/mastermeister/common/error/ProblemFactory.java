@@ -52,7 +52,14 @@ public class ProblemFactory {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", messages.getMessage(code.messageKey("title"), null, locale));
         body.put("status", code.status().value());
-        body.put("detail", messages.getMessage(code.messageKey("detail"), null, locale));
+        String detail = messages.getMessage(code.messageKey("detail"), null, locale);
+        // 理由ごとの説明があれば、それを使う（例 error.conflict.last_admin.detail）
+        body.put(
+                "detail",
+                details.get("reason") instanceof String reason
+                        ? messages.getMessage(
+                                code.messageKey(reason.toLowerCase(Locale.ROOT) + ".detail"), null, detail, locale)
+                        : detail);
         body.put("code", code.name());
         traceIds.current().ifPresent(id -> body.put("traceId", id));
         if (!fieldErrors.isEmpty()) {

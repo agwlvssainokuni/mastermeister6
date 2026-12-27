@@ -88,6 +88,16 @@ mm:
     requests-per-minute: ${MM_AUTH_REQUESTS_PER_MINUTE:20}
     initial-admin-email: ${MM_INITIAL_ADMIN_EMAIL:}
     initial-admin-password: ${MM_INITIAL_ADMIN_PASSWORD:}
+  account:
+    invitation-validity: ${MM_INVITATION_VALIDITY:24h}
+    password-reset-validity: ${MM_PASSWORD_RESET_VALIDITY:1h}
+  mail:
+    host: ${MM_SMTP_HOST:}
+    port: ${MM_SMTP_PORT:25}
+    username: ${MM_SMTP_USERNAME:}
+    password: ${MM_SMTP_PASSWORD:}
+    starttls: ${MM_SMTP_STARTTLS:false}
+    from: ${MM_MAIL_FROM:}
   credential:
     keys: ${MM_CREDENTIAL_KEYS:}
     active-key: ${MM_CREDENTIAL_ACTIVE_KEY:}

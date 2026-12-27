@@ -22,7 +22,8 @@
 - バックエンドは機能ごとのパッケージに分けます。依存は一方向にし、循環を作りません。
 
 ```text
-common ← audit ← user ← auth
+common ← audit ← user ← auth ← account（招待・登録・利用者の管理・自分の設定・再設定）
+common ← mail ← account
 common ← connection（接続・取込・方言） ← permission（グループ・権限） ← record（表示と編集）
                                                                       ← query（実行・ビルダー・保存・履歴）
 ```

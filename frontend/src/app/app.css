@@ -18,6 +18,12 @@
   --color-text-note: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-text));
 }
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 html,
 body,
 #root,
@@ -33,6 +39,13 @@ body {
 .mycui-app-shell {
   height: 100vh;
   grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+}
+
+/* 印の中の文字を折り返さない。make-you-chic-ui の Badge は、数を出すことを主に考えた幅になっている */
+.mycui-badge {
+  flex: none;
+  padding: 0 var(--space-2);
+  white-space: nowrap;
 }
 
 .app-name {
@@ -64,10 +77,23 @@ body {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  box-sizing: border-box;
   max-width: 440px;
   margin: 0 auto;
   padding: 12vh var(--space-4) var(--space-4);
+}
+
+.standalone h1 {
+  margin: 0;
+}
+
+.standalone-title {
+  margin: 0 0 var(--space-4);
+  font-size: var(--font-size-lg);
+}
+
+/* 1列の入力の画面。横に広がりすぎないようにする */
+.form-narrow {
+  max-width: 480px;
 }
 
 .muted {
@@ -135,6 +161,11 @@ body {
 
 .list-table tbody tr:hover {
   background: var(--color-surface-hover);
+}
+
+/* 日時など、途中で折り返すと読みにくいもの */
+.list-table .nowrap {
+  white-space: nowrap;
 }
 
 .list-table-actions {

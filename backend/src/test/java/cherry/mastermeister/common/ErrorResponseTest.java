@@ -28,10 +28,10 @@ class ErrorResponseTest extends ApiTest {
 
     @Test
     void 日本語と英語で返す() {
-        assertThat(read(get("/api/me", null), "$.title").toString()).isEqualTo("ログインが必要です");
+        assertThat(read(get("/api/me/preferences", null), "$.title").toString()).isEqualTo("ログインが必要です");
 
         MvcTestResult english = mvc.get()
-                .uri("/api/me")
+                .uri("/api/me/preferences")
                 .header(HttpHeaders.ACCEPT_LANGUAGE, "fr, en;q=0.8")
                 .exchange();
         assertThat(english).hasStatus(401).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
@@ -69,12 +69,12 @@ class ErrorResponseTest extends ApiTest {
         createUser("taro@example.com", false);
         String token = tokenOf("taro@example.com");
         assertThat(get("/api/no-such", token)).hasStatus(404);
-        assertThat(post("/api/me", token, "{}")).hasStatus(405);
+        assertThat(post("/api/me/preferences", token, "{}")).hasStatus(405);
     }
 
     @Test
     void 応答のヘッダーを付ける() {
-        MvcTestResult result = get("/api/me", null);
+        MvcTestResult result = get("/api/me/preferences", null);
 
         assertThat(result.getResponse().getHeader("Content-Security-Policy")).startsWith("default-src 'self'");
         assertThat(result.getResponse().getHeader("X-Frame-Options")).isEqualTo("DENY");

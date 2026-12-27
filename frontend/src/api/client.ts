@@ -13,22 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { currentLanguage } from '../i18n'
+import { currentLanguage, type Language } from '../i18n'
 import { ApiError, toApiError } from './problem'
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
 export interface User {
   id: number
+  email: string
   displayName: string
   admin: boolean
-  language: string | null
-  theme: string | null
-  fontSize: string | null
+  language: Language
+  theme: 'light' | 'dark' | 'system'
+  fontSize: 'sm' | 'md' | 'lg'
   timeZone: string | null
 }
 
-interface SessionBody {
+/** ログインした状態にする応答 */
+export interface SessionBody {
   accessToken: string
   user: User
 }
@@ -59,9 +61,14 @@ export function subscribeSession(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-function accept(body: SessionBody): void {
+export function acceptSession(body: SessionBody): void {
   accessToken = body.accessToken
   setState({ status: 'signed-in', user: body.user })
+}
+
+/** 自分の設定を変えた後に、画面の表示へ反映する。 */
+export function updateUser(user: User): void {
+  setState({ status: 'signed-in', user })
 }
 
 function forget(loggedOut: boolean): void {
@@ -87,7 +94,7 @@ async function refreshUnderLock(): Promise<boolean> {
     const response = await send('POST', '/api/auth/session/refresh', undefined, null)
     if (response.ok) {
       // oxlint-disable-next-line no-await-in-loop
-      accept((await response.json()) as SessionBody)
+      acceptSession((await response.json()) as SessionBody)
       return true
     }
     // oxlint-disable-next-line no-await-in-loop
@@ -127,7 +134,7 @@ export async function startSession(): Promise<void> {
 export async function login(email: string, password: string): Promise<void> {
   const response = await send('POST', '/api/auth/login', { email, password }, null)
   if (!response.ok) throw await ApiError.from(response)
-  accept((await response.json()) as SessionBody)
+  acceptSession((await response.json()) as SessionBody)
 }
 
 export async function logout(): Promise<void> {

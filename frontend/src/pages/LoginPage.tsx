@@ -13,73 +13,64 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, Card, FormField, TextInput } from 'make-you-chic-ui'
-import { useEffect, useState, type FormEvent } from 'react'
+import { Alert, Button, FormField, TextInput } from 'make-you-chic-ui'
+import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { login } from '../api/client'
-import { toApiError, type ApiError } from '../api/problem'
+import type { PublicSettings } from '../api/types'
+import { useApi } from '../api/useApi'
 import { safeNext, useSession } from '../app/session'
 import { fieldText } from '../components/problemText'
+import { Standalone } from '../components/Standalone'
 import { ErrorAlert, Loading } from '../components/Status'
-import { changeLanguage, currentLanguage } from '../i18n'
+import { useSubmit } from '../components/useSubmit'
+
+/** 登録や再設定の画面から、ログインの画面へ渡すもの */
+export interface LoginState {
+  done: 'register' | 'reset'
+  email?: string
+}
 
 export function LoginPage() {
   const { t } = useTranslation()
   const session = useSession()
   const [params] = useSearchParams()
-  const [email, setEmail] = useState('')
+  const from = useLocation().state as LoginState | null
+  const settings = useApi<PublicSettings>({ method: 'GET', path: '/api/public-settings' })
+  const [email, setEmail] = useState(from?.email ?? '')
   const [password, setPassword] = useState('')
-  const [running, setRunning] = useState(false)
-  const [error, setError] = useState<ApiError>()
-
-  useEffect(() => {
-    document.title = `${t('login.title')} - ${t('app.name')}`
-  }, [t])
+  const { running, error, run } = useSubmit()
 
   if (session.status === 'starting') return <Loading />
   if (session.status === 'signed-in') return <Navigate to={safeNext(params.get('next'))} replace />
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    setRunning(true)
-    setError(undefined)
-    try {
-      await login(email, password)
-    } catch (cause) {
-      setError(toApiError(cause))
-      setPassword('')
-      setRunning(false)
-    }
+    if (!(await run(() => login(email, password)))) setPassword('')
   }
 
   return (
-    <main className="standalone">
-      <h1>{t('app.name')}</h1>
-      <Card>
-        {/* 入力の確かめはサーバーの理由で示す。ブラウザの吹き出しは使わない */}
-        <form className="stack" noValidate onSubmit={(event) => void submit(event)}>
-          {error && error.problem.code !== 'VALIDATION_FAILED' && <ErrorAlert error={error} />}
-          <FormField label={t('login.email')} error={fieldText(error, 'email', t)}>
-            <TextInput type="email" autoComplete="username" value={email} onChange={setEmail} />
-          </FormField>
-          <FormField label={t('login.password')} error={fieldText(error, 'password', t)}>
-            <TextInput type="password" autoComplete="current-password" value={password} onChange={setPassword} />
-          </FormField>
-          <Button type="submit" loading={running}>
-            {t('login.submit')}
-          </Button>
-        </form>
-      </Card>
-      <div>
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => changeLanguage(currentLanguage() === 'ja' ? 'en' : 'ja')}
-        >
-          {t('shell.otherLanguage')}
-        </button>
-      </div>
-    </main>
+    <Standalone title={t('login.title')}>
+      {/* 入力の確かめはサーバーの理由で示す。ブラウザの吹き出しは使わない */}
+      <form className="stack" noValidate onSubmit={(event) => void submit(event)}>
+        {from && !error && <Alert variant="success">{t(`${from.done}.done`)}</Alert>}
+        {error && error.problem.code !== 'VALIDATION_FAILED' && <ErrorAlert error={error} />}
+        <FormField label={t('login.email')} error={fieldText(error, 'email', t)}>
+          <TextInput type="email" autoComplete="username" value={email} onChange={setEmail} />
+        </FormField>
+        <FormField label={t('login.password')} error={fieldText(error, 'password', t)}>
+          <TextInput type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+        </FormField>
+        <Button type="submit" loading={running}>
+          {t('login.submit')}
+        </Button>
+        {settings.data?.mailAvailable && (
+          <Link className="link-button" to="/password-reset/request">
+            {t('login.forgot')}
+          </Link>
+        )}
+      </form>
+    </Standalone>
   )
 }

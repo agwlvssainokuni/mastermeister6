@@ -15,11 +15,17 @@
  */
 import type { RouteObject } from 'react-router'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
+import { InvitationsPage } from '../pages/admin/InvitationsPage'
 import { PermissionsPage } from '../pages/admin/PermissionsPage'
+import { UsersPage } from '../pages/admin/UsersPage'
 import { RecordsPage } from '../pages/data/RecordsPage'
 import { TablesPage } from '../pages/data/TablesPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
+import { PasswordPage } from '../pages/me/PasswordPage'
+import { PreferencesPage } from '../pages/me/PreferencesPage'
+import { RegisterPage } from '../pages/RegisterPage'
+import { ResetPasswordPage, ResetRequestPage } from '../pages/ResetPages'
 import { CrashPage, NotFoundPage } from '../pages/StatusPages'
 import { AdminOnly, SignedIn } from './guards'
 import { Shell } from './Shell'
@@ -30,6 +36,9 @@ export const routes: RouteObject[] = [
     errorElement: <CrashPage />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/password-reset/request', element: <ResetRequestPage /> },
+      { path: '/password-reset', element: <ResetPasswordPage /> },
       {
         element: (
           <SignedIn>
@@ -41,12 +50,16 @@ export const routes: RouteObject[] = [
             errorElement: <CrashPage />,
             children: [
               { path: '/', element: <HomePage /> },
+              { path: '/me/preferences', element: <PreferencesPage /> },
+              { path: '/me/password', element: <PasswordPage /> },
               { path: '/c/:connectionId/data', element: <TablesPage /> },
               { path: '/c/:connectionId/data/table', element: <RecordsPage /> },
               {
                 path: '/admin',
                 element: <AdminOnly />,
                 children: [
+                  { path: 'users', element: <UsersPage /> },
+                  { path: 'invitations', element: <InvitationsPage /> },
                   { path: 'connections', element: <ConnectionsPage /> },
                   { path: 'permissions', element: <PermissionsPage /> },
                 ],

@@ -67,6 +67,10 @@ class LoginAttempt {
         lockedUntil = null;
     }
 
+    Long getUserId() {
+        return userId;
+    }
+
     int getFailureCount() {
         return failureCount;
     }

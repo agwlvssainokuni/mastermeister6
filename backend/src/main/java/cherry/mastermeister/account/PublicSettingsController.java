@@ -13,29 +13,28 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.auth;
+package cherry.mastermeister.account;
 
-import cherry.mastermeister.common.error.ApiException;
-import cherry.mastermeister.common.error.ErrorCode;
-import cherry.mastermeister.user.UserRepository;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import cherry.mastermeister.common.config.AppProperties;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** ログインしている人の情報。 */
+/** ログインの前の画面にも要る設定（COM-010 の公開の API）。 */
 @RestController
-class MeController {
+class PublicSettingsController {
 
-    private final UserRepository users;
+    /** @param mailAvailable メールを使う機能（招待・再設定）を使えるか */
+    record PublicSettings(int passwordMinLength, boolean mailAvailable) {}
 
-    MeController(UserRepository users) {
-        this.users = users;
+    private final PublicSettings settings;
+
+    PublicSettingsController(AppProperties properties) {
+        this.settings = new PublicSettings(
+                properties.auth().passwordMinLength(), properties.mail().configured());
     }
 
-    @GetMapping("/api/me")
-    AuthController.UserView me(@AuthenticationPrincipal LoginUser loginUser) {
-        return users.findById(loginUser.id())
-                .map(AuthController.UserView::of)
-                .orElseThrow(() -> new ApiException(ErrorCode.AUTHENTICATION_REQUIRED));
+    @GetMapping("/api/public-settings")
+    PublicSettings get() {
+        return settings;
     }
 }

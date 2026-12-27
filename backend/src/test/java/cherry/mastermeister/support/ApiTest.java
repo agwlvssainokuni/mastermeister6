@@ -31,6 +31,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -82,6 +83,8 @@ public abstract class ApiTest {
             "meta_columns",
             "meta_tables",
             "connections",
+            "password_resets",
+            "invitations",
             "refresh_tokens",
             "login_attempts",
             "users");
@@ -102,7 +105,7 @@ public abstract class ApiTest {
     protected UserRepository users;
 
     @Autowired
-    protected AuditEventRepository auditEvents;
+    private AuditEventRepository auditEvents;
 
     @Autowired
     private PasswordPolicy passwords;
@@ -164,8 +167,13 @@ public abstract class ApiTest {
         return new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /** 監査の記録。並べ替えずに読むと、PostgreSQL では残した順にならないことがある */
+    protected List<AuditEvent> auditEvents() {
+        return auditEvents.findAll(Sort.by("id"));
+    }
+
     protected List<String> audits() {
-        return auditEvents.findAll().stream().map(ApiTest::describe).toList();
+        return auditEvents().stream().map(ApiTest::describe).toList();
     }
 
     private static String describe(AuditEvent event) {

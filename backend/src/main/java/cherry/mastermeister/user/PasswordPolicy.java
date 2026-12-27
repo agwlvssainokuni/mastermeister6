@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -75,6 +76,16 @@ public class PasswordPolicy {
             return Optional.of(FieldError.TOO_COMMON);
         }
         return Optional.empty();
+    }
+
+    /** 新しいパスワードと、その確認を確かめる。誤りは errors に足す。 */
+    public void check(String field, String password, String confirmation, List<FieldError> errors) {
+        check(password).ifPresent(reason -> errors.add(new FieldError(field, reason)));
+        if (confirmation == null || confirmation.isEmpty()) {
+            errors.add(new FieldError(field + "Confirmation", FieldError.REQUIRED));
+        } else if (!confirmation.equals(password)) {
+            errors.add(new FieldError(field + "Confirmation", FieldError.MISMATCH));
+        }
     }
 
     public String hash(String password) {

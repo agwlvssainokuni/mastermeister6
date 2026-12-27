@@ -22,9 +22,15 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** 利用者（USR-001）。消すことはできず、使えなくするときは止める。 */
+/**
+ * 利用者（USR-001）。消すことはできず、使えなくするときは止める。
+ *
+ * <p>変えた列だけを更新する。全部の列を書き戻すと、本人が設定を保存している間に管理者が止めたときに、停止が消える。
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "users")
 public class User {
 
