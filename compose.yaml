@@ -79,6 +79,8 @@ services:
     env_file: .env
     environment:
       MM_DB_URL: jdbc:h2:file:/data/mastermeister
+      # .env で待ち受けを手元だけにしていても、コンテナの外から届くようにする（外に開くかは下の ports で決まる）
+      SERVER_ADDRESS: 0.0.0.0
     ports: ["127.0.0.1:8080:8080"]
     volumes: ["app-data:/data"]
 

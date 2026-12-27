@@ -87,7 +87,7 @@ class ErrorResponseTest extends ApiTest {
     void 公開するのは_ヘルスチェックだけ() {
         MvcTestResult health = get("/actuator/health", null);
         assertThat(health).hasStatusOk();
-        assertThat(body(health)).contains("\"status\":\"UP\"").doesNotContain("components");
+        assertThat(body(health)).isEqualTo("{\"status\":\"UP\"}");
         assertThat(get("/actuator/env", null)).hasStatus(401);
     }
 }
