@@ -44,6 +44,11 @@ class ArchitectureTest {
     static final ArchRule 行とクエリは互いに使わない =
             slices().matching("cherry.mastermeister.(record|query)..").should().notDependOnEachOther();
 
+    /** 内部DB は JPA で読み書きする（PLT-001）。対象DB は、方言（{@code connection.dialect}）を通して java.sql を直接使う */
+    @ArchTest
+    static final ArchRule 内部DB_に_Spring_の_JDBC_を使わない =
+            noClasses().should().dependOnClassesThat().resideInAPackage("org.springframework.jdbc..");
+
     @ArchTest
     static final ArchRule 監査は共通だけを使う = noClasses()
             .that()

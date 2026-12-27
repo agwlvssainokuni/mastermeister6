@@ -15,11 +15,29 @@
  */
 package cherry.mastermeister.connection.schema;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import java.util.List;
 
 /** 一意制約か外部キー。refSchema から後ろは外部キーだけが持つ。 */
+@Embeddable
 public record ConstraintMeta(
-        Kind kind, String name, List<String> columns, String refSchema, String refTable, List<String> refColumns) {
+        @Enumerated(EnumType.STRING) @Column(name = "kind", nullable = false, length = 20)
+        Kind kind,
+
+        @Column(name = "constraint_name") String name,
+
+        @Convert(converter = NamesConverter.class) @Column(name = "column_names", nullable = false, length = 8_000)
+        List<String> columns,
+
+        @Column(name = "ref_schema_name") String refSchema,
+        @Column(name = "ref_table_name") String refTable,
+
+        @Convert(converter = NamesConverter.class) @Column(name = "ref_column_names", length = 8_000)
+        List<String> refColumns) {
 
     public enum Kind {
         UNIQUE,

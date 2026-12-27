@@ -16,6 +16,10 @@
 package cherry.mastermeister.connection.schema;
 
 import cherry.mastermeister.connection.ValueType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 
 /**
  * 取り込んだ列（CON-021）。
@@ -24,19 +28,23 @@ import cherry.mastermeister.connection.ValueType;
  * @param scale 小数の桁数。日時の列では秒の小数の桁数
  * @param primaryKeyOrdinal 主キーの中の順番（1 から）。主キーでなければ null
  */
+@Embeddable
 public record ColumnMeta(
-        String name,
-        String typeName,
+        @Column(name = "column_name", nullable = false) String name,
+        @Column(name = "type_name", nullable = false) String typeName,
+
+        @Enumerated(EnumType.STRING) @Column(name = "value_type", nullable = false, length = 20)
         ValueType valueType,
-        Integer maxLength,
-        Integer precision,
-        Integer scale,
-        boolean nullable,
-        String defaultValue,
-        boolean autoNumber,
-        boolean computed,
-        Integer primaryKeyOrdinal,
-        String remarks) {
+
+        @Column(name = "max_length") Integer maxLength,
+        @Column(name = "numeric_precision") Integer precision,
+        @Column(name = "numeric_scale") Integer scale,
+        @Column(name = "nullable", nullable = false) boolean nullable,
+        @Column(name = "default_value", length = 4_000) String defaultValue,
+        @Column(name = "auto_number", nullable = false) boolean autoNumber,
+        @Column(name = "computed", nullable = false) boolean computed,
+        @Column(name = "primary_key_ordinal") Integer primaryKeyOrdinal,
+        @Column(name = "remarks", length = 4_000) String remarks) {
 
     public boolean primaryKey() {
         return primaryKeyOrdinal != null;
