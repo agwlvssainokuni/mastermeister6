@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 import { expect, test } from '@playwright/test'
-import { ADMIN, expectAccessible, login, watchErrors } from './helpers'
+import { ADMIN, expectAccessible, login, resetPreferences, watchErrors } from './helpers'
+
+test.beforeEach(({ request }) => resetPreferences(request))
 
 test('接続を登録して、取り込んで、権限を付けると、行を見られる', async ({ page }) => {
   const errors = watchErrors(page)

@@ -19,6 +19,13 @@ export interface FieldError {
   reason: string
 }
 
+/** ファイルの中の誤り（PRM-031） */
+export interface LocatedError {
+  location: string
+  line: number | null
+  reason: string
+}
+
 /** エラー応答（COM-002） */
 export interface Problem {
   title: string
@@ -28,6 +35,7 @@ export interface Problem {
   reason?: string
   traceId?: string
   fieldErrors?: FieldError[]
+  errors?: LocatedError[]
 }
 
 /** 応答が届かなかったときの code。文言は画面が持つ */

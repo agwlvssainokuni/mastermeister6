@@ -48,6 +48,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("org.springframework.boot:spring-boot-starter-mail")
+    implementation("org.yaml:snakeyaml")
     implementation(libs.cherry.mustache)
     implementation(libs.jsqlparser)
     implementation(libs.logstash.logback.encoder)

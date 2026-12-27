@@ -104,15 +104,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.permissions-mark {
-  flex: none;
-  padding: 0 var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  color: var(--color-text-note);
-  font-size: 11px;
-}
-
 .permissions-bulk-select {
   width: 260px;
 }

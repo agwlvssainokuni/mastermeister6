@@ -15,6 +15,7 @@
  */
 package cherry.mastermeister.permission;
 
+import cherry.mastermeister.connection.schema.SchemaCatalog;
 import java.util.List;
 
 /**
@@ -58,6 +59,16 @@ public record Scope(String schema, String table, String column) {
             case TABLE -> List.of(this, schema(schema));
             case COLUMN -> List.of(this, table(schema, table), schema(schema));
         };
+    }
+
+    /** 取り込んだ構造に、この範囲があるか */
+    boolean existsIn(SchemaCatalog catalog) {
+        if (level() == Level.SCHEMA) {
+            return catalog.schemas().contains(schema);
+        }
+        return catalog.table(schema, table)
+                .filter(found -> column.isEmpty() || found.column(column).isPresent())
+                .isPresent();
     }
 
     /** 例: {@code sales.orders.amount} */

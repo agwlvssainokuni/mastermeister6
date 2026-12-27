@@ -28,4 +28,12 @@ public record FieldError(String field, String reason) {
     public static final String DUPLICATE = "DUPLICATE";
     public static final String NOT_ALLOWED = "NOT_ALLOWED";
     public static final String OUT_OF_RANGE = "OUT_OF_RANGE";
+    /** 書き方が正しくなく、読めない */
+    public static final String MALFORMED = "MALFORMED";
+    /** 知らない項目 */
+    public static final String UNKNOWN_FIELD = "UNKNOWN_FIELD";
+    /** 対応していない版 */
+    public static final String UNSUPPORTED_VERSION = "UNSUPPORTED_VERSION";
+    /** 指した相手（利用者・グループなど）が無い */
+    public static final String NOT_FOUND = "NOT_FOUND";
 }

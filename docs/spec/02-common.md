@@ -26,11 +26,12 @@
 
 - 画面の分岐には `code` を使います。`CONFLICT` には `reason` を付け、理由ごとの説明を `detail` に入れます。`title` と `detail` は `Accept-Language` に合わせて日本語か英語で返します。どちらにも当たらなければ日本語です。
 - 項目の誤りは `fieldErrors` に、見つかったものを**すべて**、要求の項目の順に並べます。1つの項目には理由を1つだけ載せます。
+- 送ったファイル（YAML）の誤りは `errors` に、場所（例 `users[0].permissions[2]`）・行・理由を、見つかったもの**すべて**、行の順に並べます。
 - SQL・例外の文言・スタックトレース・入れた値は載せません。例外は `08-queries.md` の `QRY-012`（自分が書いた SQL の誤り）だけです。
 
 ### COM-003 項目の誤りの理由
 
-`REQUIRED`・`TOO_SHORT`・`TOO_LONG`・`TOO_COMMON`（よく使われるパスワード）・`INVALID_VALUE`・`INVALID_CHARACTER`・`MISMATCH`・`DUPLICATE`・`NOT_ALLOWED`・`OUT_OF_RANGE`・`TOO_MANY_DIGITS`・`NOT_A_CHOICE`・`PATTERN_MISMATCH`・`NOT_NULL`
+`REQUIRED`・`TOO_SHORT`・`TOO_LONG`・`TOO_COMMON`（よく使われるパスワード）・`INVALID_VALUE`・`INVALID_CHARACTER`・`MISMATCH`・`DUPLICATE`・`NOT_ALLOWED`・`OUT_OF_RANGE`・`TOO_MANY_DIGITS`・`NOT_A_CHOICE`・`PATTERN_MISMATCH`・`NOT_NULL`・`MALFORMED`（書き方が正しくなく読めない）・`UNKNOWN_FIELD`・`UNSUPPORTED_VERSION`・`NOT_FOUND`（指した相手が無い）
 
 ### COM-004 `code` の一覧
 

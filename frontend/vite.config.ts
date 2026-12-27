@@ -33,9 +33,11 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    // 混んだマシンでも、ワーカーの起動と画面のテストが時間切れにならないようにする
+    // ファイルごとに jsdom を作り直すと、混んだマシンではワーカーの起動が時間切れになる。1つを使い回す
+    // （ファイルの間で状態を持ち越さないよう、src/test/setup.ts で毎回片付ける）
     pool: 'threads',
-    maxWorkers: 3,
+    maxWorkers: 1,
+    isolate: false,
     testTimeout: 20_000,
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],

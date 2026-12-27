@@ -18,9 +18,18 @@ package cherry.mastermeister.permission;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 interface PermissionRepository extends JpaRepository<Permission, Long> {
+
+    List<Permission> findByConnectionId(Long connectionId);
+
+    long countBySubjectTypeAndSubjectId(SubjectType type, Long subjectId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from Permission p where p.subjectType = :type and p.subjectId = :subjectId")
+    int deleteBySubject(SubjectType type, Long subjectId);
 
     List<Permission> findByConnectionIdAndSubjectTypeAndSubjectId(Long connectionId, SubjectType type, Long subjectId);
 

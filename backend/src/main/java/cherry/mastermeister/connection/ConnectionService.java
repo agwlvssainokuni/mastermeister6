@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 接続の管理（CON-001〜003）。 */
@@ -69,6 +70,12 @@ public class ConnectionService {
     @Transactional(readOnly = true)
     public TargetConnection require(Long id) {
         return repository.findById(id).orElseThrow(ApiException::notFound);
+    }
+
+    /** 接続に付いた設定（権限など）を変える間、同じ接続の設定をほかの人に変えさせない。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TargetConnection lock(Long id) {
+        return repository.lockById(id).orElseThrow(ApiException::notFound);
     }
 
     @Transactional
@@ -186,6 +193,10 @@ public class ConnectionService {
         audit.success(
                 AuditEntry.of(AuditType.CREDENTIALS_REENCRYPTED, actorUserId).with("count", count));
         return count;
+    }
+
+    int activeKeyId() {
+        return cipher.activeKeyId();
     }
 
     int keyIdOf(TargetConnection connection) {

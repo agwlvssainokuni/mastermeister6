@@ -56,6 +56,9 @@ class ConnectionAdminController {
 
     record TypeView(DbType type, int defaultPort) {}
 
+    /** @param activeKeyId 新しく暗号化するときに使う鍵の番号 */
+    record OptionsView(List<TypeView> types, int activeKeyId) {}
+
     private final ConnectionService service;
     private final SchemaImportService importService;
 
@@ -86,11 +89,13 @@ class ConnectionAdminController {
         return service.list().stream().map(this::view).toList();
     }
 
-    @GetMapping("/types")
-    List<TypeView> types() {
-        return Arrays.stream(DbType.values())
-                .map(type -> new TypeView(type, type.dialect().defaultPort()))
-                .toList();
+    @GetMapping("/options")
+    OptionsView options() {
+        return new OptionsView(
+                Arrays.stream(DbType.values())
+                        .map(type -> new TypeView(type, type.dialect().defaultPort()))
+                        .toList(),
+                service.activeKeyId());
     }
 
     @PostMapping

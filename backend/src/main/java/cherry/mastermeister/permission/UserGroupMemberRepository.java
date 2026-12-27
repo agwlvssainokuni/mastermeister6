@@ -17,8 +17,16 @@ package cherry.mastermeister.permission;
 
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 
 public interface UserGroupMemberRepository extends JpaRepository<UserGroupMember, UserGroupMember.Id> {
 
     List<UserGroupMember> findByIdUserId(Long userId);
+
+    List<UserGroupMember> findByIdGroupId(Long groupId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from UserGroupMember m where m.id.groupId = :groupId")
+    int deleteByGroup(Long groupId);
 }

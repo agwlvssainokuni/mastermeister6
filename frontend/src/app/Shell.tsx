@@ -79,6 +79,7 @@ export function Shell() {
       items: [
         item('/admin/users', t('users.title'), 'users'),
         item('/admin/invitations', t('invitations.title'), 'mail'),
+        item('/admin/groups', t('groups.title'), 'users'),
         item('/admin/connections', t('connections.title'), 'settings'),
         item('/admin/permissions', t('permissions.title'), 'shield'),
       ],

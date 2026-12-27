@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { AxeBuilder } from '@axe-core/playwright'
-import { expect, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 export const ADMIN = { email: 'admin@example.com', password: 'e2e-admin-passphrase' }
 
@@ -43,4 +43,42 @@ export async function expectAccessible(page: Page) {
     .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
     .analyze()
   expect(violations.map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) }))).toEqual([])
+}
+
+async function authorize(request: APIRequestContext) {
+  const login = await request.post('/api/auth/login', { data: ADMIN })
+  const { accessToken } = (await login.json()) as { accessToken: string }
+  return { Authorization: `Bearer ${accessToken}` }
+}
+
+/** 言語やテーマはサーバーに残るため、前のテストが変えたものを戻す。 */
+export async function resetPreferences(request: APIRequestContext): Promise<void> {
+  const response = await request.put('/api/me/preferences', {
+    headers: await authorize(request),
+    data: { displayName: ADMIN.email, language: 'ja', theme: 'light', fontSize: 'md', timeZone: '' },
+  })
+  expect(response.ok()).toBe(true)
+}
+
+/** 対象DB の見本（e2e/seed.sql）を接続として登録し、取り込む。画面の操作を確かめたいもの以外の用意に使う。 */
+export async function createConnection(request: APIRequestContext, name: string): Promise<number> {
+  const headers = await authorize(request)
+  const created = await request.post('/api/admin/connections', {
+    headers,
+    data: {
+      name,
+      type: 'H2',
+      host: 'localhost',
+      port: 19092,
+      database: 'mem:sales',
+      schemas: [],
+      parameters: [],
+      username: 'sa',
+      password: 'test',
+    },
+  })
+  expect(created.status()).toBe(201)
+  const { id } = (await created.json()) as { id: number }
+  expect((await request.post(`/api/admin/connections/${id}/import`, { headers })).ok()).toBe(true)
+  return id
 }

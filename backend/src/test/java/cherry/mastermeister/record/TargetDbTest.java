@@ -293,6 +293,30 @@ abstract class TargetDbTest extends ApiTest {
     }
 
     @Test
+    void 構造は_見える範囲だけを見せる() {
+        importSchema();
+        grant("PRIMARY", "READ", "sales");
+
+        MvcTestResult notes = definition("sales", "item_notes");
+        assertThat(value(notes, "$.primaryKey")).isEqualTo(List.of("note_id"));
+        assertThat(value(notes, "$.foreignKeys[0].columns")).isEqualTo(List.of("ord", "line"));
+        assertThat(value(notes, "$.foreignKeys[0].refTable")).isEqualTo("order_items");
+        assertThat(value(notes, "$.foreignKeys[0].refColumns")).isEqualTo(List.of("order_id", "line_no"));
+        assertThat(value(definition("sales", "customers"), "$.uniques[*].columns"))
+                .isEqualTo(List.of(List.of("name", "city")));
+
+        // 参照先の列が見えなければ、外部キーごと見せない
+        grant("PRIMARY", "NONE", "sales", "order_items", "line_no");
+        assertThat(value(definition("sales", "item_notes"), "$.foreignKeys")).isEqualTo(List.of());
+        MvcTestResult items = definition("sales", "order_items");
+        assertThat(value(items, "$.primaryKey")).isEqualTo(List.of());
+        assertThat(value(items, "$.columns[*].primaryKey")).isEqualTo(List.of(false, false));
+        assertThat(value(items, "$.foreignKeys[*].refTable")).isEqualTo(List.of("orders"));
+        grant("PRIMARY", "NONE", "sales", "customers", "city");
+        assertThat(value(definition("sales", "customers"), "$.uniques")).isEqualTo(List.of());
+    }
+
+    @Test
     void できることは_権限と構造で決まる() {
         importSchema();
         grant("PRIMARY", "READ", "sales");

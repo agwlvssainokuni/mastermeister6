@@ -141,6 +141,29 @@ body {
   margin: 0;
 }
 
+/* FormField と同じ見た目のラベル */
+.file-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.file-field label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.file-field input {
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+/* 窓の中で長くなる表 */
+.scroll-list {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
 .list-table {
   width: 100%;
   border-collapse: collapse;
@@ -161,6 +184,23 @@ body {
 
 .list-table tbody tr:hover {
   background: var(--color-surface-hover);
+}
+
+.structure-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* 主キーなどの、列の名前に付ける印 */
+.key-mark {
+  flex: none;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-note);
+  font-family: var(--font-family-active);
+  font-size: 11px;
 }
 
 /* 日時など、途中で折り返すと読みにくいもの */

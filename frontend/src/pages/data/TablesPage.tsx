@@ -23,6 +23,10 @@ import { useApi } from '../../api/useApi'
 import { Page } from '../../components/Page'
 import { Loadable } from '../../components/Status'
 
+export function structurePath(connectionId: string | number, schema: string, table: string): string {
+  return `/c/${connectionId}/data/structure?${new URLSearchParams({ schema, table })}`
+}
+
 export function tablePath(connectionId: string | number, schema: string, table: string): string {
   return `/c/${connectionId}/data/table?${new URLSearchParams({ schema, table })}`
 }

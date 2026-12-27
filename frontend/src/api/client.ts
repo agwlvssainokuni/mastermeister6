@@ -77,11 +77,18 @@ function forget(loggedOut: boolean): void {
 }
 
 async function send(method: Method, path: string, body: unknown, token: string | null, signal?: AbortSignal) {
+  const form = body instanceof FormData
   const headers: Record<string, string> = { 'Accept-Language': currentLanguage() }
   if (token !== null) headers['Authorization'] = `Bearer ${token}`
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // ファイルを送るときの Content-Type は、境界の文字を含めてブラウザが決める
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
   try {
-    return await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal })
+    return await fetch(path, {
+      method,
+      headers,
+      body: body === undefined || form ? body : JSON.stringify(body),
+      signal,
+    })
   } catch (cause) {
     throw ApiError.network(cause)
   }
@@ -143,8 +150,8 @@ export async function logout(): Promise<void> {
   forget(true)
 }
 
-/** API を呼ぶ。トークンの期限が切れていたら、更新して1回だけやり直す。 */
-export async function call<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/** トークンの期限が切れていたら、更新して1回だけやり直す。 */
+async function request(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const used = accessToken
   let response = await send(method, path, body, used, signal)
   if (response.status === 401) {
@@ -157,5 +164,23 @@ export async function call<T>(method: Method, path: string, body?: unknown, sign
     if (response.status === 401) forget(false)
   }
   if (!response.ok) throw await ApiError.from(response)
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return response
+}
+
+/** API を呼び、JSON の応答を返す。 */
+export async function call<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await request(method, path, body, signal)
+  const text = await response.text()
+  // 204 と、中身の無い 201 には本文が無い
+  return (text === '' ? undefined : JSON.parse(text)) as T
+}
+
+/** ファイルを受け取り、ブラウザに保存させる。 */
+export async function download(path: string, fileName: string): Promise<void> {
+  const url = URL.createObjectURL(await (await request('GET', path)).blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.click()
+  URL.revokeObjectURL(url)
 }

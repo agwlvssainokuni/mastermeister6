@@ -71,7 +71,15 @@ class RecordController {
             boolean view,
             Restriction createRestriction,
             Restriction deleteRestriction,
-            List<ColumnView> columns) {}
+            List<ColumnView> columns,
+            List<String> primaryKey,
+            List<UniqueView> uniques,
+            List<ForeignKeyView> foreignKeys) {}
+
+    record UniqueView(String name, List<String> columns) {}
+
+    record ForeignKeyView(
+            String name, List<String> columns, String refSchema, String refTable, List<String> refColumns) {}
 
     record SortRequest(String column, String direction) {}
 
@@ -116,7 +124,9 @@ class RecordController {
     @PostMapping("/{connectionId}/tables/definition")
     TableDefinition definition(
             @PathVariable long connectionId, @RequestBody TableRequest body, @AuthenticationPrincipal LoginUser user) {
-        TableAccess access = accessService.require(user.id(), connectionId).require(body.schema(), body.table());
+        AccessService.Access connection = accessService.require(user.id(), connectionId);
+        TableAccess access = connection.require(body.schema(), body.table());
+        List<String> primaryKey = access.visiblePrimaryKey();
         return new TableDefinition(
                 access.table().schema(),
                 access.table().name(),
@@ -125,11 +135,19 @@ class RecordController {
                 orNull(access.createRestriction()),
                 orNull(access.deleteRestriction()),
                 access.readableColumns().stream()
-                        .map(column -> view(access, column))
+                        .map(column -> view(access, column, primaryKey.contains(column.name())))
+                        .toList(),
+                primaryKey,
+                access.visibleUniques().stream()
+                        .map(unique -> new UniqueView(unique.name(), unique.columns()))
+                        .toList(),
+                connection.tables().visibleForeignKeys(access).stream()
+                        .map(key -> new ForeignKeyView(
+                                key.name(), key.columns(), key.refSchema(), key.refTable(), key.refColumns()))
                         .toList());
     }
 
-    private static ColumnView view(TableAccess access, ColumnMeta c) {
+    private static ColumnView view(TableAccess access, ColumnMeta c, boolean primaryKey) {
         return new ColumnView(
                 c.name(),
                 c.typeName(),
@@ -140,7 +158,7 @@ class RecordController {
                 c.nullable(),
                 c.defaultValue(),
                 c.autoNumber(),
-                c.primaryKey(),
+                primaryKey,
                 c.remarks(),
                 orNull(access.updateRestriction(c)),
                 orNull(access.insertRestriction(c)));

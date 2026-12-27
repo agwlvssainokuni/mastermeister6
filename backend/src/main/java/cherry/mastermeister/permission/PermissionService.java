@@ -22,11 +22,13 @@ import cherry.mastermeister.common.config.CacheRevision;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.FieldError;
 import cherry.mastermeister.connection.ConnectionService;
+import cherry.mastermeister.connection.schema.SchemaCatalog;
 import cherry.mastermeister.connection.schema.SchemaCatalogs;
 import cherry.mastermeister.connection.schema.TableMeta;
 import cherry.mastermeister.permission.PermissionResolver.Resolved;
 import cherry.mastermeister.user.UserRepository;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -215,8 +217,13 @@ public class PermissionService {
     @Transactional
     public void change(
             Long connectionId, Subject subject, List<Scope> scopes, Field field, String value, Long actorUserId) {
-        connections.require(connectionId);
+        connections.lock(connectionId);
         String subjectName = nameOf(subject);
+        if (subject.type() == SubjectType.GROUP) {
+            // 付けている間に、グループを消させない
+            groups.lockById(subject.id()).orElseThrow(ApiException::notFound);
+        }
+        SchemaCatalog catalog = catalogs.get(connectionId);
         if (scopes.isEmpty() || field == null) {
             throw ApiException.validation("scopes", FieldError.REQUIRED);
         }
@@ -225,7 +232,7 @@ public class PermissionService {
             if (field != Field.PRIMARY && scope.level() == Scope.Level.COLUMN) {
                 throw ApiException.validation("scopes", FieldError.NOT_ALLOWED);
             }
-            if (!exists(connectionId, scope)) {
+            if (!scope.existsIn(catalog)) {
                 throw ApiException.notFound();
             }
             Permission permission = repository
@@ -258,14 +265,6 @@ public class PermissionService {
         cacheRevision.advanceAfterCommit();
     }
 
-    private boolean exists(Long connectionId, Scope scope) {
-        return catalogs.get(connectionId).tables().stream()
-                .anyMatch(table -> table.schema().equals(scope.schema())
-                        && (scope.table().isEmpty() || table.name().equals(scope.table()))
-                        && (scope.column().isEmpty()
-                                || table.column(scope.column()).isPresent()));
-    }
-
     private static Object parse(Field field, String value) {
         if (value == null) {
             return null;
@@ -293,5 +292,68 @@ public class PermissionService {
 
     private static String describe(Boolean value) {
         return value == null ? "UNSET" : value ? "ALLOW" : "DENY";
+    }
+
+    // ---- 対象が無くなった権限（PRM-022）
+
+    /** 取り込んだ構造に無い名前への設定 */
+    record OrphanView(
+            long id,
+            SubjectType subjectType,
+            String subject,
+            String scope,
+            Scope.Level level,
+            PrimaryLevel primary,
+            Boolean create,
+            Boolean delete) {}
+
+    @Transactional(readOnly = true)
+    List<OrphanView> orphans(Long connectionId) {
+        connections.require(connectionId);
+        SchemaCatalog catalog = catalogs.get(connectionId);
+        return repository.findByConnectionId(connectionId).stream()
+                .filter(permission -> !permission.scope().existsIn(catalog))
+                .map(permission -> new OrphanView(
+                        permission.getId(),
+                        permission.getSubjectType(),
+                        nameOf(new Subject(permission.getSubjectType(), permission.getSubjectId())),
+                        permission.scope().toString(),
+                        permission.scope().level(),
+                        permission.setting().primary(),
+                        permission.setting().create(),
+                        permission.setting().delete()))
+                .sorted(Comparator.comparing(OrphanView::scope)
+                        .thenComparing(OrphanView::subjectType)
+                        .thenComparing(OrphanView::subject))
+                .toList();
+    }
+
+    /** 一覧を見た後に対象が戻っていたら、その設定は消さない。 */
+    @Transactional
+    void deleteOrphans(Long connectionId, List<Long> ids, Long actorUserId) {
+        connections.lock(connectionId);
+        SchemaCatalog catalog = catalogs.get(connectionId);
+        for (Permission permission : repository.findByConnectionId(connectionId)) {
+            if (!ids.contains(permission.getId()) || permission.scope().existsIn(catalog)) {
+                continue;
+            }
+            repository.delete(permission);
+            for (Field field : Field.values()) {
+                String before = describe(field, permission.setting());
+                if (!before.equals("UNSET")) {
+                    audit.success(AuditEntry.of(AuditType.PERMISSION_CHANGED, actorUserId)
+                            .connection(connectionId)
+                            .target(permission.scope().toString())
+                            .with("subjectType", permission.getSubjectType())
+                            .with(
+                                    "subject",
+                                    nameOf(new Subject(permission.getSubjectType(), permission.getSubjectId())))
+                            .with("field", field)
+                            .with("before", before)
+                            .with("after", "UNSET"));
+                }
+            }
+        }
+        cacheRevision.advanceAfterCommit();
     }
 }

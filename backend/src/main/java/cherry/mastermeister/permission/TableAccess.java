@@ -16,6 +16,7 @@
 package cherry.mastermeister.permission;
 
 import cherry.mastermeister.connection.schema.ColumnMeta;
+import cherry.mastermeister.connection.schema.ConstraintMeta;
 import cherry.mastermeister.connection.schema.TableMeta;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,24 @@ public record TableAccess(TableMeta table, Map<String, PrimaryLevel> levels, boo
 
     public List<ColumnMeta> readableColumns() {
         return table.columns().stream().filter(this::canRead).toList();
+    }
+
+    private boolean canReadAll(List<String> columns) {
+        return columns.stream().allMatch(name -> levels.getOrDefault(name, PrimaryLevel.NONE) != PrimaryLevel.NONE);
+    }
+
+    /** 主キーの列の名前。読めない列を含むなら、主キーがあることごと見せない（CON-024）。 */
+    public List<String> visiblePrimaryKey() {
+        List<String> key = table.primaryKey().stream().map(ColumnMeta::name).toList();
+        return canReadAll(key) ? key : List.of();
+    }
+
+    /** 見せてよい一意制約。読めない列を含むものは除く。 */
+    public List<ConstraintMeta> visibleUniques() {
+        return table.constraints().stream()
+                .filter(constraint -> constraint.kind() == ConstraintMeta.Kind.UNIQUE)
+                .filter(constraint -> canReadAll(constraint.columns()))
+                .toList();
     }
 
     /** 主キーで1行を指せないとき、その理由 */

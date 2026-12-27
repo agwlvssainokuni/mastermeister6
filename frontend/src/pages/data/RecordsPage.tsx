@@ -25,6 +25,7 @@ import { Pager } from '../../components/Pager'
 import { Loadable } from '../../components/Status'
 import { browserTimeZone, formatValue, isNumeric } from '../../components/value'
 import { NotFoundPage } from '../StatusPages'
+import { structurePath } from './TablesPage'
 
 const SIZES = [20, 50, 100, 200]
 const DEFAULT_SIZE = 50
@@ -100,6 +101,11 @@ function Records({ connectionId, schema, table }: { connectionId: string; schema
     <Page
       title={table}
       fill
+      actions={
+        <Link className="link-button" to={structurePath(connectionId, schema, table)}>
+          {t('records.structure')}
+        </Link>
+      }
       before={
         <Link className="link-button" to={`/c/${connectionId}/data`}>
           {t('records.back')}

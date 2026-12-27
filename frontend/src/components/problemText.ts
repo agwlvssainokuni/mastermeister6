@@ -37,12 +37,19 @@ const REASONS = new Set([
   'NOT_A_CHOICE',
   'PATTERN_MISMATCH',
   'NOT_NULL',
+  'MALFORMED',
+  'UNKNOWN_FIELD',
+  'UNSUPPORTED_VERSION',
+  'NOT_FOUND',
 ] as const)
 type Reason = typeof REASONS extends Set<infer R> ? R : never
+
+export function reasonText(reason: string, t: TFunction): string {
+  return t(`field.${REASONS.has(reason as Reason) ? (reason as Reason) : 'INVALID_VALUE'}`)
+}
 
 /** 項目の誤りの文言（COM-003）。誤りが無ければ undefined */
 export function fieldText(error: ApiError | undefined, field: string, t: TFunction): string | undefined {
   const reason = error?.reasonOf(field)
-  if (reason === undefined) return undefined
-  return t(`field.${REASONS.has(reason as Reason) ? (reason as Reason) : 'INVALID_VALUE'}`)
+  return reason === undefined ? undefined : reasonText(reason, t)
 }

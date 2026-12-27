@@ -71,6 +71,10 @@ class Permission {
         this.columnName = scope.column();
     }
 
+    Long getId() {
+        return id;
+    }
+
     SubjectType getSubjectType() {
         return subjectType;
     }

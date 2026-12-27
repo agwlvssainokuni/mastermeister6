@@ -18,7 +18,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { call } from '../../api/client'
 import { toApiError, type ApiError } from '../../api/problem'
-import type { AdminConnection, ImportResult } from '../../api/types'
+import type { AdminConnection, ConnectionOptions, ImportResult } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { useConnections } from '../../app/connections'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -39,6 +39,7 @@ export function ConnectionsPage() {
   const { t } = useTranslation()
   const toast = useToast()
   const connections = useApi<AdminConnection[]>({ method: 'GET', path: '/api/admin/connections' })
+  const options = useApi<ConnectionOptions>({ method: 'GET', path: '/api/admin/connections/options' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [importing, setImporting] = useState<AdminConnection | null>(null)
   const [error, setError] = useState<ApiError>()
@@ -71,6 +72,17 @@ export function ConnectionsPage() {
     })
     reload()
   }
+  const oldKeys = connections.data?.filter((connection) => connection.keyId !== options.data?.activeKeyId).length ?? 0
+  const reencrypt = async () => {
+    setError(undefined)
+    try {
+      const { count } = await call<{ count: number }>('POST', '/api/admin/connections/reencrypt')
+      toast.show({ message: t('connections.reencrypted', { n: count }), variant: 'success' })
+      connections.reload()
+    } catch (cause) {
+      setError(toApiError(cause))
+    }
+  }
   const activate = async (connection: AdminConnection) => {
     setError(undefined)
     try {
@@ -86,6 +98,15 @@ export function ConnectionsPage() {
       actions={<Button onClick={() => setDialog({ kind: 'form', connection: null })}>{t('connections.add')}</Button>}
     >
       {error && <ErrorAlert error={error} />}
+      {options.data && oldKeys > 0 && (
+        <Alert
+          variant="warning"
+          title={t('connections.oldKeyTitle')}
+          action={{ label: t('connections.reencrypt'), onClick: () => void reencrypt() }}
+        >
+          {t('connections.oldKeyText', { n: oldKeys })}
+        </Alert>
+      )}
       {importing && <Loading label={t('connections.importing', { name: importing.name })} />}
       <Loadable state={connections}>
         {(list) =>

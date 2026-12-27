@@ -15,6 +15,7 @@
  */
 package cherry.mastermeister.permission;
 
+import cherry.mastermeister.connection.schema.ConstraintMeta;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,23 @@ public record ConnectionAccess(long connectionId, List<TableAccess> tables) {
                 .filter(access -> access.table().schema().equals(schema)
                         && access.table().name().equals(name))
                 .findFirst();
+    }
+
+    /** 見せてよい外部キー。自分の列か、参照先のテーブルか列を見られないものは除く（CON-024）。 */
+    public List<ConstraintMeta> visibleForeignKeys(TableAccess access) {
+        return access.table().constraints().stream()
+                .filter(constraint -> constraint.kind() == ConstraintMeta.Kind.FOREIGN_KEY)
+                .filter(constraint -> readable(access, constraint.columns()))
+                .filter(constraint -> table(constraint.refSchema(), constraint.refTable())
+                        .filter(target -> readable(target, constraint.refColumns()))
+                        .isPresent())
+                .toList();
+    }
+
+    private static boolean readable(TableAccess access, List<String> columns) {
+        return columns.stream()
+                .allMatch(name ->
+                        access.table().column(name).filter(access::canRead).isPresent());
     }
 
     public List<String> schemas() {

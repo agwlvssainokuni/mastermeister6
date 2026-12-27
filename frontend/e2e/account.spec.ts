@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { expect, test } from '@playwright/test'
-import { ADMIN, expectAccessible, login, watchErrors } from './helpers'
+import { ADMIN, expectAccessible, login, resetPreferences, watchErrors } from './helpers'
 import { SmtpSink } from './smtp'
 
 const sink = new SmtpSink()
@@ -31,6 +31,8 @@ async function linkTo(address: string, count: number): Promise<string> {
   const url = new URL(link)
   return url.pathname + url.hash
 }
+
+test.beforeEach(({ request }) => resetPreferences(request))
 
 test('招待した人が登録し、設定を変え、止められると使えなくなる', async ({ page, browser }) => {
   const errors = watchErrors(page)
@@ -136,7 +138,8 @@ test('パスワードを忘れても、メールのリンクから決め直せ�
   await expect(page.getByText('登録が終わりました。')).toBeVisible()
 
   await page.getByRole('link', { name: 'パスワードを忘れたとき' }).click()
-  await expect(page).toHaveURL('/password-reset/request')
+  // URL は描き直しより先に変わるため、新しい画面の見出しを待つ
+  await expect(page.getByRole('heading', { name: 'パスワードの再設定' })).toBeVisible()
   await page.getByLabel('メールアドレス').fill('saburo@example.com')
   await page.getByRole('button', { name: 'リンクを送る' }).click()
   await expect(page.getByText('再設定のリンクを送りました')).toBeVisible()

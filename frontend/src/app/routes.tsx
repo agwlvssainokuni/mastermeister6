@@ -15,10 +15,12 @@
  */
 import type { RouteObject } from 'react-router'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
+import { GroupsPage } from '../pages/admin/GroupsPage'
 import { InvitationsPage } from '../pages/admin/InvitationsPage'
 import { PermissionsPage } from '../pages/admin/PermissionsPage'
 import { UsersPage } from '../pages/admin/UsersPage'
 import { RecordsPage } from '../pages/data/RecordsPage'
+import { StructurePage } from '../pages/data/StructurePage'
 import { TablesPage } from '../pages/data/TablesPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
@@ -54,12 +56,14 @@ export const routes: RouteObject[] = [
               { path: '/me/password', element: <PasswordPage /> },
               { path: '/c/:connectionId/data', element: <TablesPage /> },
               { path: '/c/:connectionId/data/table', element: <RecordsPage /> },
+              { path: '/c/:connectionId/data/structure', element: <StructurePage /> },
               {
                 path: '/admin',
                 element: <AdminOnly />,
                 children: [
                   { path: 'users', element: <UsersPage /> },
                   { path: 'invitations', element: <InvitationsPage /> },
+                  { path: 'groups', element: <GroupsPage /> },
                   { path: 'connections', element: <ConnectionsPage /> },
                   { path: 'permissions', element: <PermissionsPage /> },
                 ],

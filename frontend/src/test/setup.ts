@@ -22,6 +22,8 @@ configure({ asyncUtilTimeout: 10_000 })
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
+  for (const name of document.documentElement.getAttributeNames()) document.documentElement.removeAttribute(name)
   changeLanguage('ja')
 })
 afterEach(cleanup)

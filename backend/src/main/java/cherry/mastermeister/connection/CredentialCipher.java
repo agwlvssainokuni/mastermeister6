@@ -41,6 +41,10 @@ public class CredentialCipher {
         this.properties = properties.credential();
     }
 
+    int activeKeyId() {
+        return properties.activeKey();
+    }
+
     public String encrypt(String plain) {
         int keyId = properties.activeKey();
         byte[] iv = new byte[IV_LENGTH];

@@ -21,6 +21,7 @@ import cherry.mastermeister.user.PasswordPolicy;
 import cherry.mastermeister.user.User;
 import cherry.mastermeister.user.UserRepository;
 import com.jayway.jsonpath.JsonPath;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -154,6 +156,20 @@ public abstract class ApiTest {
         return call(HttpMethod.PUT, path, token, body);
     }
 
+    protected MvcTestResult delete(String path, String token) {
+        return call(HttpMethod.DELETE, path, token, null);
+    }
+
+    /** ファイルを1つ送る。 */
+    protected MvcTestResult upload(String path, String token, String content) {
+        return mvc.post()
+                .uri(path)
+                .multipart()
+                .file(new MockMultipartFile("file", content.getBytes(StandardCharsets.UTF_8)))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .exchange();
+    }
+
     protected <T> T read(MvcTestResult result, String path) {
         return JsonPath.read(body(result), path);
     }
@@ -164,7 +180,7 @@ public abstract class ApiTest {
     }
 
     protected String body(MvcTestResult result) {
-        return new String(result.getResponse().getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        return new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
     }
 
     /** 監査の記録。並べ替えずに読むと、PostgreSQL では残した順にならないことがある */

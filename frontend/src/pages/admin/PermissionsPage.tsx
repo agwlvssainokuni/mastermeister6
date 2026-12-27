@@ -14,18 +14,21 @@
  * limitations under the License.
  */
 import './PermissionsPage.css'
-import { Alert, FormField, Select, TextInput, useToast } from 'make-you-chic-ui'
+import { Alert, Button, FormField, Select, TextInput, useToast } from 'make-you-chic-ui'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
-import { call } from '../../api/client'
+import { call, download } from '../../api/client'
 import { toApiError, type ApiError } from '../../api/problem'
-import type { AdminConnection, PermissionSchema, PermissionSubject } from '../../api/types'
+import type { AdminConnection, OrphanPermission, PermissionSchema, PermissionSubject } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { useConnections } from '../../app/connections'
 import { Page } from '../../components/Page'
 import { ErrorAlert, Loadable } from '../../components/Status'
+import { useSubmit } from '../../components/useSubmit'
+import { OrphanPermissions } from './OrphanPermissions'
 import { PermissionBulk } from './PermissionBulk'
+import { PermissionImport } from './PermissionImport'
 import { PermissionTree, type Change } from './PermissionTree'
 import { scopeName, visibleRows, type PermissionRow } from './permissionRows'
 
@@ -38,9 +41,16 @@ export function PermissionsPage() {
   const connections = useApi<AdminConnection[]>({ method: 'GET', path: '/api/admin/connections' })
   const subjects = useApi<PermissionSubject[]>({ method: 'GET', path: '/api/admin/permission-subjects' })
   const [text, setText] = useState('')
+  const [importing, setImporting] = useState(false)
+  // 取込の後に、木を読み直させる
+  const [imported, setImported] = useState(0)
+  const available = useConnections().connections
+  const exporting = useSubmit()
 
   const connection = connections.data?.find((entry) => String(entry.id) === params.get('connection'))
   const subject = subjects.data?.find((entry) => subjectKey(entry) === params.get('subject'))
+  const path = `/api/admin/connections/${connection?.id}/permissions`
+  const orphans = useApi<OrphanPermission[]>(connection ? { method: 'GET', path: `${path}/orphans` } : null)
   const select = (name: string, value: string) =>
     setParams((previous) => {
       const next = new URLSearchParams(previous)
@@ -50,7 +60,29 @@ export function PermissionsPage() {
     })
 
   return (
-    <Page title={t('permissions.title')}>
+    <Page
+      title={t('permissions.title')}
+      actions={
+        connection && (
+          <>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={exporting.running}
+              onClick={() =>
+                void exporting.run(() => download(`${path}/export`, `permissions-${connection.name}.yaml`))
+              }
+            >
+              {t('permissions.export')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setImporting(true)}>
+              {t('permissions.import')}
+            </Button>
+          </>
+        )
+      }
+    >
+      {exporting.error && <ErrorAlert error={exporting.error} />}
       <Loadable state={connections}>
         {(connectionList) => (
           <Loadable state={subjects}>
@@ -103,7 +135,7 @@ export function PermissionsPage() {
         subjects.data &&
         (connection && subject ? (
           <SubjectPermissions
-            key={`${connection.id}/${subjectKey(subject)}`}
+            key={`${connection.id}/${subjectKey(subject)}/${imported}`}
             connection={connection}
             subject={subject}
             keyword={text}
@@ -111,6 +143,19 @@ export function PermissionsPage() {
         ) : (
           <Alert variant="info">{t('permissions.chooseBoth')}</Alert>
         ))}
+      {connection && <OrphanPermissions key={connection.id} path={path} orphans={orphans} />}
+      {connection && importing && (
+        <PermissionImport
+          path={path}
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            setImporting(false)
+            setImported((value) => value + 1)
+            orphans.reload()
+            available.reload()
+          }}
+        />
+      )}
     </Page>
   )
 }

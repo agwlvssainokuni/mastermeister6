@@ -17,12 +17,11 @@ import { Select } from 'make-you-chic-ui'
 import { useTranslation } from 'react-i18next'
 import type { Language } from '../i18n'
 
-/** 言語の選択。FormField の中に置くため、受け取った属性（id など）をそのまま渡す。 */
-export function LanguageSelect({ value, onChange, ...rest }: { value: Language; onChange: (value: Language) => void }) {
+/** 言語の選択 */
+export function LanguageSelect({ value, onChange }: { value: Language; onChange: (value: Language) => void }) {
   const { t } = useTranslation()
   return (
     <Select
-      {...rest}
       value={value}
       options={(['ja', 'en'] as const).map((language) => ({
         value: language,

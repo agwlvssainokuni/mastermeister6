@@ -88,6 +88,19 @@ export interface ColumnDefinition {
   insertRestriction: string | null
 }
 
+export interface UniqueConstraint {
+  name: string
+  columns: string[]
+}
+
+export interface ForeignKey {
+  name: string
+  columns: string[]
+  refSchema: string
+  refTable: string
+  refColumns: string[]
+}
+
 export interface TableDefinition {
   schema: string
   name: string
@@ -96,6 +109,9 @@ export interface TableDefinition {
   createRestriction: string | null
   deleteRestriction: string | null
   columns: ColumnDefinition[]
+  primaryKey: string[]
+  uniques: UniqueConstraint[]
+  foreignKeys: ForeignKey[]
 }
 
 export interface Row {
@@ -197,4 +213,57 @@ export interface PermissionSchema {
   delete: boolean | null
   effective: Effective
   tables: PermissionTable[]
+}
+
+export interface ConnectionOptions {
+  types: { type: DbType; defaultPort: number }[]
+  activeKeyId: number
+}
+
+export interface Group {
+  id: number
+  name: string
+  members: number
+  permissions: number
+}
+
+export interface GroupMember {
+  id: number
+  displayName: string
+  email: string
+  suspended: boolean
+}
+
+export interface PermissionValues {
+  primary: PrimaryLevel | null
+  create: boolean | null
+  delete: boolean | null
+}
+
+export interface OrphanPermission extends PermissionValues {
+  id: number
+  subjectType: SubjectType
+  subject: string
+  scope: string
+  level: ScopeLevel
+}
+
+export interface PermissionChange {
+  kind: 'ADDED' | 'CHANGED' | 'REMOVED'
+  subjectType: SubjectType
+  subject: string
+  scope: string
+  before: PermissionValues | null
+  after: PermissionValues | null
+}
+
+export interface PermissionPreview {
+  revision: string
+  added: number
+  changed: number
+  removed: number
+  unchanged: number
+  changes: PermissionChange[]
+  warningCount: number
+  warnings: { location: string; line: number; scope: string }[]
 }

@@ -19,7 +19,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { call } from '../../api/client'
 import { toApiError, type ApiError } from '../../api/problem'
-import type { AdminConnection, ConnectionSettings, DbType, TestResult } from '../../api/types'
+import type { AdminConnection, ConnectionOptions, ConnectionSettings, DbType, TestResult } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { fieldText } from '../../components/problemText'
 import { ErrorAlert } from '../../components/Status'
@@ -67,7 +67,7 @@ export interface ConnectionFormProps {
 /** 接続の追加と編集。試して成功しなくても保存できる（CON-002）。 */
 export function ConnectionForm({ connection, onSaved, onClose }: ConnectionFormProps) {
   const { t } = useTranslation()
-  const types = useApi<{ type: DbType; defaultPort: number }[]>({ method: 'GET', path: '/api/admin/connections/types' })
+  const options = useApi<ConnectionOptions>({ method: 'GET', path: '/api/admin/connections/options' })
   const [values, setValues] = useState(() => initialValues(connection))
   const [running, setRunning] = useState<'save' | 'test' | null>(null)
   const [error, setError] = useState<ApiError>()
@@ -78,7 +78,7 @@ export function ConnectionForm({ connection, onSaved, onClose }: ConnectionFormP
     // 値を変えたら、前に試した結果は当てはまらない
     setTested(undefined)
   }
-  const defaultPort = types.data?.find((entry) => entry.type === values.type)?.defaultPort
+  const defaultPort = options.data?.types.find((entry) => entry.type === values.type)?.defaultPort
   const settings = (): ConnectionSettings => ({
     ...values,
     port: values.port.trim() === '' ? (defaultPort ?? 0) : Number(values.port) || 0,

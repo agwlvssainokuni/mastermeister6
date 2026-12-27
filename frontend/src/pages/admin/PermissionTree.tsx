@@ -137,11 +137,11 @@ function Row({ row, saving, ...props }: PermissionTreeProps & { row: PermissionR
             {row.name}
           </span>
           {row.marks.map((mark) => (
-            <span key={mark} className="permissions-mark" title={t(`permissions.${mark}`)}>
+            <span key={mark} className="key-mark" title={t(`permissions.${mark}`)}>
               {MARK[mark]}
             </span>
           ))}
-          {row.view && <span className="permissions-mark">{t('permissions.view')}</span>}
+          {row.view && <span className="key-mark">{t('permissions.view')}</span>}
           {row.remarks && (
             <span className="muted permissions-label permissions-remarks" title={row.remarks}>
               {row.remarks}
