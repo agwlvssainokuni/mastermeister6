@@ -372,6 +372,132 @@ abstract class QueryDbTest extends ApiTest {
                 .isEqualTo(0);
     }
 
+    // ---- ビルダー（QRY-020〜022）
+
+    private static Map<String, Object> term(String function, String alias, String column) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("function", function);
+        result.put("column", column == null ? null : Map.of("alias", alias, "column", column));
+        return result;
+    }
+
+    private static Map<String, Object> condition(Map<String, Object> term, String operator, Object... values) {
+        return Map.of(
+                "term",
+                term,
+                "operator",
+                operator,
+                "values",
+                Arrays.stream(values)
+                        .map(value -> value instanceof String text
+                                ? Map.of("text", text)
+                                : Map.of("text", ((List<?>) value).getFirst(), "parameter", true))
+                        .toList());
+    }
+
+    private MvcTestResult build(Map<String, Object> model) {
+        return post(path("/queries/build"), user, Map.of("schema", "sales", "model", model));
+    }
+
+    @Test
+    void ビルダーで作った_SQL_は_どの型のどの比べ方でも実行できる() {
+        Map<String, List<String>> values = Map.of(
+                "id", List.of("0", "1"),
+                "dec", List.of("0.5", "123456789012345.12345"),
+                "d", List.of("2026-01-01", "2026-12-27"),
+                "t", List.of("00:00:00", "09:30:00"),
+                "dt", List.of("2026-01-01T00:00:00", "2026-12-27T09:30:00.123456"),
+                "dtz", List.of("2026-01-01T00:00:00Z", "2026-12-27T00:30:00.123456Z"));
+        List<Map<String, Object>> where = new java.util.ArrayList<>();
+        values.forEach((column, range) -> {
+            Map<String, Object> term = term(null, "x", column);
+            where.add(condition(term, "BETWEEN", range.get(0), range.get(1)));
+            where.add(condition(term, "EQ", range.get(1)));
+            where.add(condition(term, "IN", range.get(0), range.get(1)));
+            where.add(condition(term, "NE", range.get(0)));
+            where.add(condition(term, "GT", range.get(0)));
+            where.add(condition(term, "IS_NOT_NULL"));
+        });
+        where.add(condition(term(null, "x", "flag"), "EQ", "true"));
+        MvcTestResult built = build(Map.of(
+                "tables",
+                List.of(Map.of("table", "typed", "alias", "x")),
+                "columns",
+                List.of(Map.of("term", term(null, "x", "id"))),
+                "where",
+                where));
+        assertThat(built).as(body(built)).hasStatusOk();
+        assertThat(rows(this.<String>read(built, "$.sql"))).isEqualTo(List.of(List.of("1")));
+
+        // 文字の一部・パラメータ・結合・集計・件数
+        MvcTestResult joined = build(Map.of(
+                "tables",
+                List.of(
+                        Map.of("table", "orders", "alias", "o"),
+                        Map.of(
+                                "table",
+                                "orders",
+                                "alias",
+                                "p",
+                                "join",
+                                "LEFT",
+                                "on",
+                                List.of(Map.of(
+                                        "left", Map.of("alias", "o", "column", "id"),
+                                        "right", Map.of("alias", "p", "column", "id"))))),
+                "columns",
+                List.of(
+                        Map.of("term", term(null, "o", "status"), "label", "状態"),
+                        Map.of("term", term("COUNT", null, null), "label", "件数"),
+                        Map.of("term", term("SUM", "p", "amount"))),
+                "where",
+                List.of(
+                        condition(term(null, "o", "status"), "CONTAINS", List.of("part")),
+                        condition(term(null, "o", "status"), "NOT_CONTAINS", "%"),
+                        condition(term(null, "o", "status"), "NOT_CONTAINS", "\\"),
+                        condition(term(null, "o", "status"), "STARTS_WITH", List.of("head")),
+                        condition(term(null, "o", "status"), "ENDS_WITH", "W")),
+                "groupBy",
+                List.of(Map.of("alias", "o", "column", "status")),
+                "having",
+                List.of(condition(term("COUNT", null, null), "GE", List.of("min"))),
+                "orderBy",
+                List.of(Map.of("term", term("SUM", "p", "amount"), "descending", true)),
+                "offset",
+                0));
+        assertThat(joined).as(body(joined)).hasStatusOk();
+        String sql = read(joined, "$.sql");
+        MvcTestResult result = run(
+                sql,
+                parameter("part", "STRING", "E"),
+                parameter("head", "STRING", "N"),
+                parameter("min", "INTEGER", "2"));
+        assertThat(result).as(sql + body(result)).hasStatusOk();
+        assertThat(value(result, "$.columns[*].name")).asString().contains("状態", "件数");
+        assertThat(value(result, "$.rows")).isEqualTo(List.of(List.of("NEW", "2", "599.00")));
+
+        MvcTestResult parsed = post(path("/queries/parse"), user, Map.of("schema", "sales", "sql", sql));
+        assertThat(value(parsed, "$.where[0].values[0].parameter")).isEqualTo(true);
+        assertThat(value(parsed, "$.columns[1].label")).isEqualTo("件数");
+        MvcTestResult refused =
+                post(path("/queries/parse"), user, Map.of("schema", "sales", "sql", q("SELECT 1 UNION SELECT 2")));
+        assertThat(value(refused, "$.reason")).isEqualTo("NOT_BUILDABLE");
+        assertThat(value(refused, "$.token")).isEqualTo("UNION");
+    }
+
+    @Test
+    void ビルダーで選べるテーブルは_全列を読めるものだけ() {
+        MvcTestResult result = post(path("/queries/tables"), user, Map.of("schema", "sales"));
+
+        assertThat(value(result, "$[?(@.name == 'customers')].available")).isEqualTo(List.of(false));
+        assertThat(value(result, "$[?(@.name == 'customers')].columns")).isEqualTo(List.of(List.of()));
+        assertThat(value(result, "$[?(@.name == 'order_items')].foreignKeys[0].refTable"))
+                .isEqualTo(List.of("orders"));
+        // 読めない列があるだけなら外部キーは見えるが、選べないことは画面で分かる
+        assertThat(value(result, "$[?(@.name == 'orders')].columns[2].name")).isEqualTo(List.of("customer_code"));
+        assertThat(post(path("/queries/tables"), user, Map.of("schema", "hr"))).hasStatus(404);
+    }
+
     // ---- 保存クエリ（QRY-030〜032）
 
     private MvcTestResult save(String token, String name, String visibility, String sql) {

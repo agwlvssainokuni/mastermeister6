@@ -120,6 +120,7 @@ public final class QueryChecker {
     private final Set<Integer> withNames = new HashSet<>();
 
     private final Map<String, TableMeta> aliases = new HashMap<>();
+    private final Map<Table, TableMeta> found = new IdentityHashMap<>();
     private final List<TableMeta> tables = new ArrayList<>();
     private final Map<String, Column> compared = new HashMap<>();
     private final Set<String> multiple = new HashSet<>();
@@ -155,6 +156,66 @@ public final class QueryChecker {
         QueryChecker checker = new QueryChecker(sql, scope);
         checker.run(checker.parse());
         return new CheckedQuery(sql, checker.tokens, checker.replacements, checker.parameters());
+    }
+
+    /** 確かめた木と、その読み方。ビルダーで開くときに使う（QRY-022） */
+    record Analysis(QueryChecker checker, Select select) {
+
+        /** 名前の字句。解析器の印を、元に戻したもの */
+        String name(String parsed) {
+            return checker.resolved(parsed);
+        }
+
+        TableMeta table(Table table) {
+            return checker.found.get(table);
+        }
+
+        /** 解析器の印を、文字の中身に戻す。 */
+        String string(String parsed) {
+            Token token = checker.parserText.marked(parsed);
+            return token == null ? parsed : token.value();
+        }
+
+        String parameter(String parsed) {
+            return checker.parserText.parameter(parsed).value();
+        }
+
+        /** 要素か、その子のうち、位置の分かるもの。式には、自分の位置を持たないものがある */
+        private int firstIndex(Object node) {
+            int index = checker.indexOf(node);
+            if (index >= 0) {
+                return index;
+            }
+            List<Integer> children = new ArrayList<>();
+            SqlTree.children(node, child -> children.add(firstIndex(child)));
+            return children.stream()
+                    .filter(child -> child >= 0)
+                    .min(Integer::compare)
+                    .orElse(-1);
+        }
+
+        ApiException notBuildable(Object node, String token) {
+            int index = firstIndex(node);
+            return Rejection.NOT_BUILDABLE.at(
+                    checker.sql,
+                    token,
+                    index < 0 ? -1 : checker.tokens.get(index).start());
+        }
+
+        /** 要素の始まりのところに書いてある字句を、どこのことかとして示す。 */
+        ApiException notBuildable(Object node) {
+            int index = firstIndex(node);
+            return index < 0
+                    ? notBuildable(node, "")
+                    : checker.reject(Rejection.NOT_BUILDABLE, checker.tokens.get(index));
+        }
+    }
+
+    static Analysis analyze(String sql, QueryScope scope) {
+        QueryChecker checker = new QueryChecker(sql, scope);
+        Select select = checker.parse();
+        checker.run(select);
+        return new Analysis(checker, select);
     }
 
     private ApiException reject(Rejection reason, Token token) {
@@ -360,19 +421,20 @@ public final class QueryChecker {
         }
         boolean dual = parts.size() == 1 && last.word("DUAL");
         String schema = parts.size() == 1 ? scope.schema() : resolved(parts.getFirst());
-        TableAccess found = parts.size() > 2
+        TableAccess access = parts.size() > 2
                 ? null
                 : find(schema, resolved(last), last.kind() == Token.Kind.WORD).orElse(null);
-        if (found == null) {
+        if (access == null) {
             if (dual) {
                 return;
             }
             throw reject(Rejection.TABLE_NOT_AVAILABLE, parts, end);
         }
-        if (!found.fullyReadable()) {
+        if (!access.fullyReadable()) {
             throw reject(Rejection.TABLE_PARTIALLY_READABLE, parts, end);
         }
-        TableMeta meta = found.table();
+        TableMeta meta = access.table();
+        found.put(table, meta);
         // 確かめたテーブルだけが使われるよう、完全な名前にする
         replacements.put(first, new Replacement(first, end, scope.dialect().qualified(meta.schema(), meta.name())));
         tables.add(meta);
