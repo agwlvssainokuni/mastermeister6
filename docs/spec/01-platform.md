@@ -1,0 +1,152 @@
+# 01 構成と運用（`PLT`）
+
+## 1. 構成
+
+### PLT-001 技術
+
+| 区分 | 使うもの |
+|---|---|
+| バックエンド | Java 25、Spring Boot 4 系、Gradle（Kotlin DSL） |
+| 画面 | React 19、TypeScript、Vite、react-router、i18next |
+| UI の部品 | make-you-chic-ui（Git サブモジュール `vendor/make-you-chic-ui`） |
+| メールのテンプレート | java-mustache-processor（Git サブモジュール `vendor/java-mustache-processor`） |
+| SQL の構文解析 | JSqlParser |
+| 内部DB の読み書き | JPA と Flyway |
+| 対象DB の読み書き | Spring の JDBC（`NamedParameterJdbcTemplate`） |
+
+- 版は、開発の時点で最新の安定版を使い、固定します。
+- バックエンドのパッケージは `cherry.mastermeister` で始めます。
+
+### PLT-002 機能ごとの分割
+
+- バックエンドは機能ごとのパッケージに分けます。依存は一方向にし、循環を作りません。
+
+```text
+common ← audit ← user ← auth
+common ← connection（接続・取込・方言） ← permission（グループ・権限） ← record（表示と編集）
+                                                                      ← query（実行・ビルダー・保存・履歴）
+```
+
+- 下の層から上の層へ知らせるとき（取込が終わった、利用者を止めたなど）は、イベントで知らせます。
+- 依存の向きと循環が無いことを、自動テスト（ArchUnit）で確かめます。
+
+### PLT-003 成果物
+
+- 画面を同梱した実行可能 WAR を1つ作ります。`./gradlew :backend:bootWar` の1回で、UI の部品・画面・バックエンドの順に作ります。ファイル名は `mastermeister-<版>.war` です。
+- WAR は `java -jar` で動きます。`Dockerfile` と `compose.yaml` も用意します。
+- 画面だけの開発は `frontend/` で `npm run dev` を使い、`/api` をバックエンドへ中継します。
+
+### PLT-004 画面の URL の直接の表示
+
+- `/api/**`・`/actuator/**` と実在する静的ファイルのほかは、画面の入口（`index.html`）を返します。どの画面の URL も、直接開いても再読み込みしても表示できます。
+- `/api/**` の見つからない道は、画面ではなく 404 のエラー応答（`02-common.md`）を返します。
+
+**AC**: ビルドした WAR で `/c/1/data` と `/admin/users` を直接開くと 200 で画面が出る。`/api/no-such` は 404 で JSON。
+
+## 2. 設定
+
+### PLT-010 設定の決まり
+
+- 設定は環境変数だけで渡せます。アプリの設定は1つのクラスに集め、起動時に検証します。
+- 必須の設定が無い、または値が正しくないときは、起動を止めます。ログには設定の名前と直し方だけを出し、値は出しません。
+
+### PLT-011 設定の一覧
+
+| 環境変数 | 既定 | 意味 |
+|---|---|---|
+| `MM_DB_URL` | `jdbc:h2:file:./data/mastermeister` | 内部DB の接続先 |
+| `MM_DB_USERNAME`・`MM_DB_PASSWORD` | `sa`・空 | 内部DB の利用者とパスワード |
+| `MM_JWT_SECRET` | （必須） | アクセストークンの署名鍵。Base64 で 32 バイト以上 |
+| `MM_ACCESS_TOKEN_TTL` | `10m` | アクセストークンの有効期間 |
+| `MM_REFRESH_TOKEN_TTL` | `24h` | リフレッシュトークンの有効期間 |
+| `MM_CREDENTIAL_KEYS` | （必須） | 接続のパスワードの暗号鍵。`番号:Base64の32バイト` をコンマでつなぐ（例 `1:…,2:…`） |
+| `MM_CREDENTIAL_ACTIVE_KEY` | 最も大きい番号 | 新しく暗号化するときに使う鍵の番号 |
+| `MM_INITIAL_ADMIN_EMAIL`・`MM_INITIAL_ADMIN_PASSWORD` | 空 | 初期管理者 |
+| `MM_BASE_URL` | `http://localhost:8080` | メールのリンクに使う URL |
+| `MM_INVITATION_VALIDITY` | `24h` | 招待の有効期間 |
+| `MM_PASSWORD_RESET_VALIDITY` | `1h` | パスワードの再設定のリンクの有効期間 |
+| `MM_PASSWORD_MIN_LENGTH` | `12` | パスワードの最小の文字数（8 以上） |
+| `MM_LOGIN_LOCK_THRESHOLD`・`MM_LOGIN_LOCK_DURATION` | `5`・`15m` | ロックまでの連続の失敗回数と、ロックの長さ |
+| `MM_SMTP_HOST`・`MM_SMTP_PORT`・`MM_SMTP_USERNAME`・`MM_SMTP_PASSWORD`・`MM_SMTP_STARTTLS` | 空・`25`・空・空・`false` | メールの送信 |
+| `MM_MAIL_FROM` | 空 | メールの差出人 |
+| `MM_BULK_ACCESS_THRESHOLD` | `100` | 大量取得として監査に残す行数 |
+| `MM_RECORDS_MAX_CHANGES` | `1000` | 1回で反映できる変更の数（1〜10,000） |
+| `MM_CSV_MAX_EXPORT_ROWS` | `100000` | CSV に出力できる行数 |
+| `MM_CSV_MAX_IMPORT_SIZE` | `5MB` | 取り込む CSV の大きさ |
+| `MM_TARGET_STATEMENT_TIMEOUT` | `30s` | 対象DB の文1つの待ちの上限 |
+| `MM_TARGET_POOL_SIZE` | `5` | 接続1つあたりのプールの大きさ |
+| `MM_QUERY_MAX_ROWS` | `10000` | クエリの結果で見られる行数 |
+| `MM_QUERY_EXTRA_FUNCTIONS` | 空 | クエリで追加で使える関数の名前（コンマ区切り） |
+| `MM_OTLP_ENDPOINT` | 空 | OpenTelemetry の送り先。空なら送らない |
+| `MM_TRUST_FORWARDED_HEADERS` | `false` | 中継のサーバーが付ける転送元のヘッダーを信じるか |
+
+## 3. 内部DB
+
+### PLT-020 使える種類
+
+- 組み込みの H2（既定）と PostgreSQL を使えます。種類は `MM_DB_URL` だけで決まります。ほかの種類なら起動を止めます。
+- 表は起動時に Flyway で作ります。H2 と PostgreSQL の両方で通る標準の SQL を使い、移行のファイルは1組にします。
+- どちらでも同じ動きになるようにします。片方だけで通る書き方（バイナリ列・生成列・DB 固有の構文）は使いません。
+
+**AC**
+
+| 状況 | 結果 |
+|---|---|
+| `MM_DB_URL` なしで起動 | H2 のファイルができ、起動する |
+| 空の PostgreSQL を指定 | 同じ表ができ、起動する |
+| `jdbc:mysql://…` を指定 | 起動しない。ログに `MM_DB_URL` と「H2 か PostgreSQL」が出て、URL は出ない |
+| 内部DB を使う自動テスト | H2 と PostgreSQL の両方で同じテストが通る |
+
+### PLT-021 日時
+
+- 内部DB の日時は UTC の時点として保存し、API では UTC の ISO 8601（末尾 `Z`）で返します。
+
+## 4. ログ・監視
+
+### PLT-030 ログ
+
+- 標準出力に1行1件の JSON で出します。要求ごとの追跡の番号（`traceId`）を載せ、エラー応答と監査の記録にも同じ値を載せます。
+- 次の値は、ログ・監査・トレースに出しません: パスワード、トークンとそのハッシュ、鍵、対象DB の行の値、SQL のパラメータの値、URL の問い合わせの部分（`?` の後）。
+- ログに出すメールアドレスは伏せ字にします（例 `a***@example.com`）。
+
+### PLT-031 ヘルスチェック
+
+- `GET /actuator/health` を公開します。返すのは全体の状態だけです。内部DB に届かないときは `DOWN` です。対象DB の状態は含めません。ほかの actuator の口は閉じます。
+
+### PLT-032 OpenTelemetry
+
+- `MM_OTLP_ENDPOINT` を設定したときだけ、トレースと指標を OTLP で送ります。既定では何も送りません。
+- 指標には、API の応答時間、対象DB の接続プールの状態、クエリの実行時間、反映の件数を含めます。
+- 手元で見るための構成（Grafana など）を、compose の profile で用意します。
+
+**AC**: 設定なしでは外への通信が無い。設定ありでは、データの一覧の要求1件が、API から対象DB の SQL までの1本のトレースになる。SQL の文にはバインドの値を含めない。
+
+## 5. 開発とテスト
+
+### PLT-040 開発の環境
+
+- `compose.yaml` の profile で、Mailpit・MySQL・MariaDB・PostgreSQL（対象DB の見本）・PostgreSQL（内部DB）を起動できます。
+- 対象DB の見本には、外部キー・複合の主キー・日本語の名前のテーブル・予約語の列名・主キーの無いテーブル・ビュー・各種の型・2万行以上のテーブルを含めます。
+
+### PLT-041 テストの種類
+
+| 種類 | 内容 |
+|---|---|
+| 単体 | 権限の合成・SQL の生成と解析・値の変換・YAML の読み書きは、性質のテスト（jqwik・fast-check）も行う |
+| 結合（内部DB） | アプリ全体を起動し、API から内部DB まで通す。H2 と PostgreSQL の両方 |
+| 結合（対象DB） | MySQL・MariaDB・PostgreSQL の本物（Testcontainers）と H2 で、取込・読み取り・書き込み・クエリを通す |
+| 画面の部品 | Vitest と Testing Library |
+| E2E | ビルドした WAR と Playwright。正常な流れに加え、権限の拒否・編集・画面の切替・英語表示・ダークモードを含める |
+
+- 対象DB の動きを H2 だけで確かめて済ませません。
+- 失敗の記録（ログインの失敗・監査・ロック）は、モックでなく実際の DB で確かめます。
+
+### PLT-042 検査の入口
+
+- `./gradlew verify` で、書式・型・静的検査・ライセンスヘッダー・秘密情報の検出・脆弱性の検査・すべてのテスト（E2E を除く）を流します。E2E は `./gradlew e2eTest` です。
+- 速く確かめる `./gradlew verifyQuick` は、コンテナを使うテストを除きます。
+
+### PLT-043 CI とリリース
+
+- プッシュとプルリクエストで `verify` と `e2eTest` を流します。
+- `v<版>` のタグを付けると、版の食い違いを確かめたうえで WAR を作り、GitHub Releases に添付します。食い違えば中断します。
