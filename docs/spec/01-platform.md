@@ -27,6 +27,7 @@ common ← connection（接続・取込・方言） ← permission（グルー�
                                                                       ← query（実行・ビルダー・保存・履歴）
 ```
 
+- `connection`・`permission`・`record`・`query` は、`audit` と `user` を使えます。`record` と `query` は互いに使いません。両方が使うもの（値の変換・SQL の解析）は `connection` か `common` に置きます。
 - 下の層から上の層へ知らせるとき（取込が終わった、利用者を止めたなど）は、イベントで知らせます。
 - 依存の向きと循環が無いことを、自動テスト（ArchUnit）で確かめます。
 
