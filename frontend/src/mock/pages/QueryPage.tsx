@@ -15,12 +15,28 @@
  */
 
 import './QueryPage.css'
-import { Alert, Button, Checkbox, FormField, Icon, Modal, RadioGroup, Select, Tabs, Textarea, TextInput, useToast } from 'make-you-chic-ui'
+import {
+  Alert,
+  Button,
+  Checkbox,
+  FormField,
+  Icon,
+  Modal,
+  RadioGroup,
+  Select,
+  Tabs,
+  Textarea,
+  TextInput,
+  useToast,
+} from 'make-you-chic-ui'
 import { useMemo, useState, type ReactNode } from 'react'
 import { DataGrid } from '../../components/DataGrid'
 
 const TABLES: Record<string, { label: string; columns: string[] }> = {
-  orders: { label: '注文', columns: ['id', 'status', 'customer_code', 'amount', 'ordered_at', 'delivery_date', 'express', 'note'] },
+  orders: {
+    label: '注文',
+    columns: ['id', 'status', 'customer_code', 'amount', 'ordered_at', 'delivery_date', 'express', 'note'],
+  },
   customers: { label: '顧客', columns: ['code', 'name', 'city', 'phone'] },
   order_items: { label: '注文の明細', columns: ['order_id', 'line_no', 'product_id', 'quantity', 'price'] },
   products: { label: '商品', columns: ['id', 'name', 'category', 'price'] },
@@ -85,9 +101,18 @@ function literal(value: string) {
 function condition(c: Cond) {
   const left = expr(c.fn, c.column)
   if (c.op.startsWith('IS')) return `${left} ${c.op}`
-  if (c.op === 'BETWEEN') return `${left} BETWEEN ${c.kind === 'param' ? `:${c.value}_from AND :${c.value}_to` : '1 AND 10'}`
+  if (c.op === 'BETWEEN')
+    return `${left} BETWEEN ${c.kind === 'param' ? `:${c.value}_from AND :${c.value}_to` : '1 AND 10'}`
   const value = c.kind === 'param' ? `:${c.value}` : literal(c.value)
-  if (c.op === 'IN') return `${left} IN (${c.kind === 'param' ? value : c.value.split(',').map((v) => literal(v.trim())).join(', ')})`
+  if (c.op === 'IN')
+    return `${left} IN (${
+      c.kind === 'param'
+        ? value
+        : c.value
+            .split(',')
+            .map((v) => literal(v.trim()))
+            .join(', ')
+    })`
   if (c.op === 'LIKE') return `${left} LIKE ${c.kind === 'param' ? value : `'%${c.value}%'`}`
   return `${left} ${c.op} ${value}`
 }
@@ -118,15 +143,28 @@ function Rows<T extends { id: number }>(props: {
       {props.items.length === 0 && <span className="mock-muted">{props.empty}</span>}
       {props.items.map((item, index) => (
         <div key={item.id} className="query-item">
-          {props.render(item, (patch) => props.onChange(props.items.map((x) => (x.id === item.id ? { ...x, ...patch } : x))))}
+          {props.render(item, (patch) =>
+            props.onChange(props.items.map((x) => (x.id === item.id ? { ...x, ...patch } : x))),
+          )}
           <div className="query-item-actions">
             <Button size="sm" variant="ghost" aria-label="上へ" disabled={index === 0} onClick={() => move(index, -1)}>
               <Icon name="chevron-up" size={14} />
             </Button>
-            <Button size="sm" variant="ghost" aria-label="下へ" disabled={index === props.items.length - 1} onClick={() => move(index, 1)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="下へ"
+              disabled={index === props.items.length - 1}
+              onClick={() => move(index, 1)}
+            >
               <Icon name="chevron-down" size={14} />
             </Button>
-            <Button size="sm" variant="ghost" aria-label="外す" onClick={() => props.onChange(props.items.filter((x) => x.id !== item.id))}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="外す"
+              onClick={() => props.onChange(props.items.filter((x) => x.id !== item.id))}
+            >
               <Icon name="close" size={14} />
             </Button>
           </div>
@@ -167,7 +205,9 @@ export function QueryPage() {
   const [handSql, setHandSql] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
   const [schema, setSchema] = useState('sales')
-  const [params, setParams] = useState<Record<string, { type: string; value: string }>>({ from: { type: 'DATETIME', value: '2026-10-01 00:00:00' } })
+  const [params, setParams] = useState<Record<string, { type: string; value: string }>>({
+    from: { type: 'DATETIME', value: '2026-10-01 00:00:00' },
+  })
   const [ran, setRan] = useState(false)
   const [saving, setSaving] = useState(false)
   const [visibility, setVisibility] = useState('PRIVATE')
@@ -176,31 +216,46 @@ export function QueryPage() {
   const columnOptions = columns.map((c) => ({ value: c, label: c }))
   const functionOptions = FUNCTIONS.map((f) => ({ value: f, label: f || '（そのまま）' }))
   const aggregated = select.some((s) => s.fn) || groupBy.length > 0
-  const missing = aggregated ? [...new Set(select.filter((s) => !s.fn).map((s) => s.column))].filter((c) => !groupBy.some((g) => g.column === c)) : []
+  const missing = aggregated
+    ? [...new Set(select.filter((s) => !s.fn).map((s) => s.column))].filter((c) => !groupBy.some((g) => g.column === c))
+    : []
 
   const builtSql = useMemo(() => {
     const lines = [`SELECT${distinct ? ' DISTINCT' : ''}`]
-    lines.push(select.map((s) => `  ${expr(s.fn, s.column)}${s.as ? ` AS "${s.as}"` : ''}`).join(',\n') || '  （列を選んでください）')
+    lines.push(
+      select.map((s) => `  ${expr(s.fn, s.column)}${s.as ? ` AS "${s.as}"` : ''}`).join(',\n') ||
+        '  （列を選んでください）',
+    )
     for (const t of tables) {
-      lines.push(t.join ? `${t.join} JOIN ${t.table} ${t.alias} ON ${t.left} = ${t.right}` : `FROM ${t.table} ${t.alias}`)
+      lines.push(
+        t.join ? `${t.join} JOIN ${t.table} ${t.alias} ON ${t.left} = ${t.right}` : `FROM ${t.table} ${t.alias}`,
+      )
     }
     if (where.length) lines.push(`WHERE ${where.map(condition).join('\n  AND ')}`)
     if (groupBy.length) lines.push(`GROUP BY ${groupBy.map((g) => g.column).join(', ')}`)
     if (having.length) lines.push(`HAVING ${having.map(condition).join('\n  AND ')}`)
-    if (orderBy.length) lines.push(`ORDER BY ${orderBy.map((o) => `${expr(o.fn, o.column)} ${o.direction}`).join(', ')}`)
+    if (orderBy.length)
+      lines.push(`ORDER BY ${orderBy.map((o) => `${expr(o.fn, o.column)} ${o.direction}`).join(', ')}`)
     if (limit) lines.push(`LIMIT ${limit}`)
     if (offset) lines.push(`OFFSET ${offset}`)
     return lines.join('\n')
   }, [tables, select, distinct, where, groupBy, having, orderBy, limit, offset])
   const sql = handSql ?? builtSql
-  const names = [...new Set([...sql.replace(/'(?:[^']|'')*'/g, '').matchAll(/(?<!:):([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!))]
+  const names = [
+    ...new Set([...sql.replace(/'(?:[^']|'')*'/g, '').matchAll(/(?<!:):([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]!)),
+  ]
 
   const addTable = () => {
     const used = new Set(tables.map((t) => t.table))
     for (const [from, to] of Object.entries(FOREIGN_KEYS)) {
       const [fromTable, fromColumn] = from.split('.') as [string, string]
       const [toTable, toColumn] = to.split('.') as [string, string]
-      const add = used.has(toTable) && !used.has(fromTable) ? fromTable : used.has(fromTable) && !used.has(toTable) ? toTable : null
+      const add =
+        used.has(toTable) && !used.has(fromTable)
+          ? fromTable
+          : used.has(fromTable) && !used.has(toTable)
+            ? toTable
+            : null
       if (!add) continue
       const base = tables.find((t) => t.table === (add === fromTable ? toTable : fromTable))!
       const alias = { orders: 'o', customers: 'c', order_items: 'i', products: 'p' }[add]!
@@ -220,7 +275,9 @@ export function QueryPage() {
     toast.show({ message: '外部キーでつなげるテーブルは、もうありません。' })
   }
   const openInBuilder = () => {
-    const found = (['UNION', 'WITH', 'OR', 'CASE', 'OVER'] as const).find((word) => new RegExp(`\\b${word}\\b`, 'i').test(sql))
+    const found = (['UNION', 'WITH', 'OR', 'CASE', 'OVER'] as const).find((word) =>
+      new RegExp(`\\b${word}\\b`, 'i').test(sql),
+    )
     if (found) {
       setRefused(found)
       return
@@ -237,7 +294,12 @@ export function QueryPage() {
     if (/city/.test(name)) return city
     return `${name.split('.').pop()} ${row + 1}`
   }
-  const resultColumns = select.map((s) => ({ id: s.id, title: s.as || expr(s.fn, s.column), source: expr(s.fn, s.column), number: s.fn !== '' }))
+  const resultColumns = select.map((s) => ({
+    id: s.id,
+    title: s.as || expr(s.fn, s.column),
+    source: expr(s.fn, s.column),
+    number: s.fn !== '',
+  }))
 
   const conditionRow = (withFunction: boolean) => (c: Cond, update: (patch: Partial<Cond>) => void) => (
     <>
@@ -250,7 +312,12 @@ export function QueryPage() {
         <Select aria-label="列" value={c.column} options={columnOptions} onChange={(column) => update({ column })} />
       </Cell>
       <Cell>
-        <Select aria-label="演算子" value={c.op} options={OPERATORS.map((o) => ({ value: o, label: OPERATOR_LABEL[o]! }))} onChange={(op) => update({ op })} />
+        <Select
+          aria-label="演算子"
+          value={c.op}
+          options={OPERATORS.map((o) => ({ value: o, label: OPERATOR_LABEL[o]! }))}
+          onChange={(op) => update({ op })}
+        />
       </Cell>
       {!c.op.startsWith('IS') && (
         <>
@@ -266,7 +333,12 @@ export function QueryPage() {
             />
           </Cell>
           <Cell size="name">
-            <TextInput aria-label={c.kind === 'param' ? 'パラメータの名前' : '値'} placeholder={c.kind === 'param' ? '名前' : '値'} value={c.value} onChange={(value) => update({ value })} />
+            <TextInput
+              aria-label={c.kind === 'param' ? 'パラメータの名前' : '値'}
+              placeholder={c.kind === 'param' ? '名前' : '値'}
+              value={c.value}
+              onChange={(value) => update({ value })}
+            />
           </Cell>
         </>
       )}
@@ -282,11 +354,17 @@ export function QueryPage() {
           content: (
             <Rows
               items={tables}
-              onChange={(items) => setTables(items.map((t, i) => (i === 0 ? { ...t, join: null } : { ...t, join: t.join ?? 'INNER' })))}
+              onChange={(items) =>
+                setTables(items.map((t, i) => (i === 0 ? { ...t, join: null } : { ...t, join: t.join ?? 'INNER' })))
+              }
               addLabel="＋ テーブルをつなぐ"
               onAdd={addTable}
               empty="テーブルを選んでください。"
-              extra={<span className="mock-muted">外部キーから、つなぐ条件の候補を入れます。「社員」は、読めない列があるためクエリでは使えません。</span>}
+              extra={
+                <span className="mock-muted">
+                  外部キーから、つなぐ条件の候補を入れます。「社員」は、読めない列があるためクエリでは使えません。
+                </span>
+              }
               render={(t, update) => (
                 <>
                   {t.join ? (
@@ -309,7 +387,10 @@ export function QueryPage() {
                     <Select
                       aria-label="テーブル"
                       value={t.table}
-                      options={Object.entries(TABLES).map(([name, d]) => ({ value: name, label: `${d.label} (${name})` }))}
+                      options={Object.entries(TABLES).map(([name, d]) => ({
+                        value: name,
+                        label: `${d.label} (${name})`,
+                      }))}
                       onChange={(table) => update({ table })}
                     />
                   </Cell>
@@ -319,11 +400,21 @@ export function QueryPage() {
                   {t.join ? (
                     <>
                       <Cell size="name">
-                        <Select aria-label="左の列" value={t.left} options={columnOptions} onChange={(left) => update({ left })} />
+                        <Select
+                          aria-label="左の列"
+                          value={t.left}
+                          options={columnOptions}
+                          onChange={(left) => update({ left })}
+                        />
                       </Cell>
                       <span>=</span>
                       <Cell>
-                        <Select aria-label="右の列" value={t.right} options={columnOptions} onChange={(right) => update({ right })} />
+                        <Select
+                          aria-label="右の列"
+                          value={t.right}
+                          options={columnOptions}
+                          onChange={(right) => update({ right })}
+                        />
                       </Cell>
                     </>
                   ) : (
@@ -354,8 +445,7 @@ export function QueryPage() {
                         const have = new Set(select.filter((s) => !s.fn).map((s) => s.column))
                         setSelect([
                           ...select,
-                          ...TABLES[t.table]!.columns
-                            .map((c) => `${t.alias}.${c}`)
+                          ...TABLES[t.table]!.columns.map((c) => `${t.alias}.${c}`)
                             .filter((c) => !have.has(c))
                             .map((column) => ({ id: nextId(), fn: '', column, as: '' })),
                         ])
@@ -370,13 +460,28 @@ export function QueryPage() {
               render={(s, update) => (
                 <>
                   <Cell size="join">
-                    <Select aria-label="集計" value={s.fn} options={functionOptions} onChange={(fn) => update({ fn })} />
+                    <Select
+                      aria-label="集計"
+                      value={s.fn}
+                      options={functionOptions}
+                      onChange={(fn) => update({ fn })}
+                    />
                   </Cell>
                   <Cell size="name">
-                    <Select aria-label="列" value={s.column} options={columnOptions} onChange={(column) => update({ column })} />
+                    <Select
+                      aria-label="列"
+                      value={s.column}
+                      options={columnOptions}
+                      onChange={(column) => update({ column })}
+                    />
                   </Cell>
                   <Cell size="name">
-                    <TextInput aria-label="見出し" placeholder="見出し（省略可）" value={s.as} onChange={(as) => update({ as })} />
+                    <TextInput
+                      aria-label="見出し"
+                      placeholder="見出し（省略可）"
+                      value={s.as}
+                      onChange={(as) => update({ as })}
+                    />
                   </Cell>
                 </>
               )}
@@ -390,7 +495,9 @@ export function QueryPage() {
               items={where}
               onChange={setWhere}
               addLabel="＋ 条件"
-              onAdd={() => setWhere([...where, { id: nextId(), fn: '', column: columns[0]!, op: '=', kind: 'literal', value: '' }])}
+              onAdd={() =>
+                setWhere([...where, { id: nextId(), fn: '', column: columns[0]!, op: '=', kind: 'literal', value: '' }])
+              }
               empty="条件はありません。"
               extra={<span className="mock-muted">すべての条件を満たす行を出します。</span>}
               render={conditionRow(false)}
@@ -409,7 +516,12 @@ export function QueryPage() {
               render={(g, update) => (
                 <>
                   <Cell>
-                    <Select aria-label="まとめる列" value={g.column} options={columnOptions} onChange={(column) => update({ column })} />
+                    <Select
+                      aria-label="まとめる列"
+                      value={g.column}
+                      options={columnOptions}
+                      onChange={(column) => update({ column })}
+                    />
                   </Cell>
                   <Cell size="free">{null}</Cell>
                 </>
@@ -424,7 +536,12 @@ export function QueryPage() {
               items={having}
               onChange={setHaving}
               addLabel="＋ 条件"
-              onAdd={() => setHaving([...having, { id: nextId(), fn: 'COUNT', column: columns[0]!, op: '>=', kind: 'literal', value: '10' }])}
+              onAdd={() =>
+                setHaving([
+                  ...having,
+                  { id: nextId(), fn: 'COUNT', column: columns[0]!, op: '>=', kind: 'literal', value: '10' },
+                ])
+              }
               empty="集計の結果に対する条件はありません。"
               render={conditionRow(true)}
             />
@@ -442,10 +559,20 @@ export function QueryPage() {
               render={(o, update) => (
                 <>
                   <Cell size="join">
-                    <Select aria-label="集計" value={o.fn} options={functionOptions} onChange={(fn) => update({ fn })} />
+                    <Select
+                      aria-label="集計"
+                      value={o.fn}
+                      options={functionOptions}
+                      onChange={(fn) => update({ fn })}
+                    />
                   </Cell>
                   <Cell size="name">
-                    <Select aria-label="列" value={o.column} options={columnOptions} onChange={(column) => update({ column })} />
+                    <Select
+                      aria-label="列"
+                      value={o.column}
+                      options={columnOptions}
+                      onChange={(column) => update({ column })}
+                    />
                   </Cell>
                   <Cell>
                     <Select
@@ -469,11 +596,23 @@ export function QueryPage() {
             <div className="query-items">
               <div className="query-item">
                 <span className="query-item-caption">出す件数</span>
-                <TextInput aria-label="出す件数" inputMode="numeric" value={limit} onChange={setLimit} placeholder="指定なし" />
+                <TextInput
+                  aria-label="出す件数"
+                  inputMode="numeric"
+                  value={limit}
+                  onChange={setLimit}
+                  placeholder="指定なし"
+                />
               </div>
               <div className="query-item">
                 <span className="query-item-caption">飛ばす件数</span>
-                <TextInput aria-label="飛ばす件数" inputMode="numeric" value={offset} onChange={setOffset} placeholder="指定なし" />
+                <TextInput
+                  aria-label="飛ばす件数"
+                  inputMode="numeric"
+                  value={offset}
+                  onChange={setOffset}
+                  placeholder="指定なし"
+                />
               </div>
             </div>
           ),
@@ -506,8 +645,13 @@ export function QueryPage() {
             content: (
               <div className="query-items">
                 {handSql !== null && (
-                  <Alert variant="warning" title="SQL を手で直しています" action={{ label: 'ビルダーの内容に戻す', onClick: () => setHandSql(null) }}>
-                    実行するのは手で直した SQL です。ビルダーで変えるには、「SQL」から「ビルダーで開く」を選ぶか、元に戻してください。
+                  <Alert
+                    variant="warning"
+                    title="SQL を手で直しています"
+                    action={{ label: 'ビルダーの内容に戻す', onClick: () => setHandSql(null) }}
+                  >
+                    実行するのは手で直した SQL
+                    です。ビルダーで変えるには、「SQL」から「ビルダーで開く」を選ぶか、元に戻してください。
                   </Alert>
                 )}
                 <div className="query-layout">
@@ -517,7 +661,11 @@ export function QueryPage() {
                       <Alert
                         variant="warning"
                         title="まとめる列が足りません"
-                        action={{ label: 'まとめて足す', onClick: () => setGroupBy([...groupBy, ...missing.map((column) => ({ id: nextId(), column }))]) }}
+                        action={{
+                          label: 'まとめて足す',
+                          onClick: () =>
+                            setGroupBy([...groupBy, ...missing.map((column) => ({ id: nextId(), column }))]),
+                        }}
                       >
                         集計していない列（{missing.join('、')}）を「集計」に入れてください。
                       </Alert>
@@ -538,7 +686,8 @@ export function QueryPage() {
                 <Textarea aria-label="SQL" rows={12} value={sql} onChange={setHandSql} />
                 {refused && (
                   <Alert variant="danger" title="ビルダーでは表せません" onDismiss={() => setRefused(null)}>
-                    「{refused}」は、ビルダーで表せない書き方です。一部だけを取り込むことはしません。このまま SQL として実行できます。
+                    「{refused}」は、ビルダーで表せない書き方です。一部だけを取り込むことはしません。このまま SQL
+                    として実行できます。
                   </Alert>
                 )}
                 <div>
@@ -579,7 +728,13 @@ export function QueryPage() {
                   ]}
                   onChange={(type) => update({ type })}
                 />,
-                <TextInput key={`${name}-v`} aria-label={`${name}の値`} value={value.value} disabled={value.type === 'NULL'} onChange={(v) => update({ value: v })} />,
+                <TextInput
+                  key={`${name}-v`}
+                  aria-label={`${name}の値`}
+                  value={value.value}
+                  disabled={value.type === 'NULL'}
+                  onChange={(v) => update({ value: v })}
+                />,
               ]
             })}
           </div>
@@ -607,14 +762,23 @@ export function QueryPage() {
             <h2>結果</h2>
             <span className="mock-muted">1–5 行目（これで全部）・0.042 秒</span>
             <div className="mock-page-header-actions">
-              <Button size="sm" variant="secondary" onClick={() => toast.show({ message: '結果を CSV で出力します。' })}>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => toast.show({ message: '結果を CSV で出力します。' })}
+              >
                 CSV 出力
               </Button>
             </div>
           </div>
           <DataGrid
             aria-label="クエリの結果"
-            columns={resultColumns.map((c) => ({ key: String(c.id), header: c.title, align: c.number ? 'end' : undefined, render: (row: number) => cell(c.source, row) }))}
+            columns={resultColumns.map((c) => ({
+              key: String(c.id),
+              header: c.title,
+              align: c.number ? 'end' : undefined,
+              render: (row: number) => cell(c.source, row),
+            }))}
             rows={[0, 1, 2, 3, 4]}
             rowId={(row) => String(row)}
             emptyMessage="結果は 0 件です。"

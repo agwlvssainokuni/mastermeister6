@@ -116,7 +116,10 @@ export function MockApp() {
             description: c.id === connectionId ? '現在の接続' : undefined,
             onClick: () => {
               if (dirty) {
-                toast.show({ message: '未反映の変更があります。反映するか、捨ててから切り替えてください。', variant: 'warning' })
+                toast.show({
+                  message: '未反映の変更があります。反映するか、捨ててから切り替えてください。',
+                  variant: 'warning',
+                })
                 return
               }
               setConnectionId(c.id)
@@ -145,15 +148,24 @@ export function MockApp() {
       userMenuItems={[
         { label: '設定', onClick: () => go('/preferences') },
         { label: 'パスワードの変更', onClick: () => go('/password') },
-        { label: theme === 'dark' ? 'ライトテーマにする' : 'ダークテーマにする', onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark') },
+        {
+          label: theme === 'dark' ? 'ライトテーマにする' : 'ダークテーマにする',
+          onClick: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+        },
         { label: 'English', onClick: () => go('/en') },
         { label: 'ログアウト', onClick: () => go('/logout') },
       ]}
     >
       <Routes>
         <Route path="/" element={<HomePage onOpen={go} />} />
-        <Route path="/data" element={<TablesPage onOpen={(schema, name) => navigate(`/data/${schema}/${encodeURIComponent(name)}`)} />} />
-        <Route path="/data/:schema/:table" element={<RecordsPage onDirtyChange={setDirty} onBack={() => go('/data')} />} />
+        <Route
+          path="/data"
+          element={<TablesPage onOpen={(schema, name) => navigate(`/data/${schema}/${encodeURIComponent(name)}`)} />}
+        />
+        <Route
+          path="/data/:schema/:table"
+          element={<RecordsPage onDirtyChange={setDirty} onBack={() => go('/data')} />}
+        />
         <Route path="/query" element={<QueryPage />} />
         <Route path="/permissions" element={<PermissionsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

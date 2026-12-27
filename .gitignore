@@ -11,6 +11,8 @@ dist/
 build/
 .gradle/
 coverage/
+test-results/
+playwright-report/
 *.tsbuildinfo
 
 # 手元のデータと設定

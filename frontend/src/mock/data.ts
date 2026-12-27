@@ -38,12 +38,40 @@ export const CONNECTIONS = [
 ]
 
 export const TABLES = [
-  { schema: 'sales', name: 'orders', label: '注文', comment: '受注の見出し', kind: 'テーブル', can: '表示・変更・追加・削除' },
-  { schema: 'sales', name: 'order_items', label: '注文の明細', comment: '受注の明細。1件の注文に1行以上', kind: 'テーブル', can: '表示・変更' },
-  { schema: 'sales', name: 'customers', label: '顧客', comment: '取引先のマスタ', kind: 'テーブル', can: '表示・変更・追加' },
+  {
+    schema: 'sales',
+    name: 'orders',
+    label: '注文',
+    comment: '受注の見出し',
+    kind: 'テーブル',
+    can: '表示・変更・追加・削除',
+  },
+  {
+    schema: 'sales',
+    name: 'order_items',
+    label: '注文の明細',
+    comment: '受注の明細。1件の注文に1行以上',
+    kind: 'テーブル',
+    can: '表示・変更',
+  },
+  {
+    schema: 'sales',
+    name: 'customers',
+    label: '顧客',
+    comment: '取引先のマスタ',
+    kind: 'テーブル',
+    can: '表示・変更・追加',
+  },
   { schema: 'sales', name: 'products', label: '商品', comment: '商品のマスタ', kind: 'テーブル', can: '表示' },
   { schema: 'sales', name: '売上集計', label: '売上集計', comment: '月ごとの売上', kind: 'ビュー', can: '表示' },
-  { schema: 'hr', name: 'employees', label: '社員', comment: '社員のマスタ', kind: 'テーブル', can: '表示（一部の列）' },
+  {
+    schema: 'hr',
+    name: 'employees',
+    label: '社員',
+    comment: '社員のマスタ',
+    kind: 'テーブル',
+    can: '表示（一部の列）',
+  },
 ]
 
 export const STATUS_OPTIONS = [
@@ -62,7 +90,14 @@ export const ORDER_COLUMNS: ColumnDef[] = [
   { name: 'delivery_date', label: '納品日', type: 'DATE', widget: 'DATE', nullable: true },
   { name: 'express', label: '急ぎ', type: 'BOOLEAN', widget: 'CHECKBOX', nullable: false },
   { name: 'note', label: '備考', type: 'STRING', widget: 'TEXT', nullable: true },
-  { name: 'updated_at', label: '更新日時', type: 'DATETIME_TZ', widget: 'DATETIME', nullable: false, lockedReason: 'カスタマイズ定義で読み取り専用になっています' },
+  {
+    name: 'updated_at',
+    label: '更新日時',
+    type: 'DATETIME_TZ',
+    widget: 'DATETIME',
+    nullable: false,
+    lockedReason: 'カスタマイズ定義で読み取り専用になっています',
+  },
 ]
 
 const NAMES = ['山田商店', '鈴木工業', '佐藤電機', '高橋物産', '田中製作所', '伊藤食品', '渡辺建設', '中村印刷']

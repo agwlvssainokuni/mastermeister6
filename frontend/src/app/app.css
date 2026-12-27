@@ -1,0 +1,144 @@
+/*
+ * Copyright 2026 agwlvssainokuni
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+:root {
+  /* 補助の文字の色。行にカーソルを合わせたときの背景でも、AA の明るさの差（4.5:1）を満たす */
+  --color-text-note: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-text));
+}
+
+html,
+body,
+#root,
+.app-root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/* 上のバーと左のメニューを動かさず、中央だけをスクロールさせる */
+.mycui-app-shell {
+  height: 100vh;
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
+}
+
+.app-name {
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.app-connection {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.app-name:focus-visible,
+.link-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 画面の枠の外（ログインなど）に、中央寄せで出すもの */
+.standalone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  box-sizing: border-box;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 12vh var(--space-4) var(--space-4);
+}
+
+.muted {
+  color: var(--color-text-note);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+}
+
+.mono {
+  font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
+  font-size: var(--font-size-sm);
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  color: var(--color-primary-emphasis-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.button-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.button-row-start {
+  margin-right: auto;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.stack p {
+  margin: 0;
+}
+
+.list-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.list-table th,
+.list-table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.list-table th {
+  background: var(--color-surface-hover);
+  white-space: nowrap;
+}
+
+.list-table tbody tr:hover {
+  background: var(--color-surface-hover);
+}
+
+.list-table-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  white-space: nowrap;
+}

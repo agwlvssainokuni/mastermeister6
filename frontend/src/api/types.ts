@@ -1,0 +1,169 @@
+/*
+ * Copyright 2026 agwlvssainokuni
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+export interface Connection {
+  id: number
+  name: string
+}
+
+export interface TableSummary {
+  schema: string
+  name: string
+  remarks: string | null
+  view: boolean
+  canCreate: boolean
+  canUpdate: boolean
+  canDelete: boolean
+}
+
+export type ValueType =
+  | 'STRING'
+  | 'INTEGER'
+  | 'DECIMAL'
+  | 'BOOLEAN'
+  | 'DATE'
+  | 'TIME'
+  | 'DATETIME'
+  | 'DATETIME_TZ'
+  | 'UUID'
+  | 'BINARY'
+  | 'OTHER'
+
+export interface ColumnDefinition {
+  name: string
+  typeName: string
+  valueType: ValueType
+  maxLength: number | null
+  precision: number | null
+  scale: number | null
+  nullable: boolean
+  defaultValue: string | null
+  autoNumber: boolean
+  primaryKey: boolean
+  remarks: string | null
+  updateRestriction: string | null
+  insertRestriction: string | null
+}
+
+export interface TableDefinition {
+  schema: string
+  name: string
+  remarks: string | null
+  view: boolean
+  createRestriction: string | null
+  deleteRestriction: string | null
+  columns: ColumnDefinition[]
+}
+
+export interface Row {
+  key: Record<string, string> | null
+  values: Record<string, string | null>
+  truncated: string[]
+}
+
+export interface PageOf<T> {
+  items: T[]
+  page: number
+  size: number
+  total: number
+}
+
+export type DbType = 'MYSQL' | 'MARIADB' | 'POSTGRESQL' | 'H2'
+
+export interface ConnectionSettings {
+  name: string
+  type: DbType
+  host: string
+  port: number
+  database: string
+  schemas: string[]
+  parameters: string[]
+  username: string
+  password: string
+}
+
+export interface AdminConnection extends Omit<ConnectionSettings, 'password'> {
+  id: number
+  active: boolean
+  importedAt: string | null
+  keyId: number
+}
+
+export type ConnectFailure = 'AUTHENTICATION_FAILED' | 'HOST_UNREACHABLE' | 'DATABASE_NOT_FOUND' | 'TIMEOUT' | 'OTHER'
+
+export interface TestResult {
+  failure: ConnectFailure | null
+  product: string | null
+}
+
+export interface ImportResult {
+  schemas: { schema: string; error: string | null }[]
+  tables: number
+  columns: number
+  added: string[]
+  changed: string[]
+  removed: string[]
+}
+
+export type SubjectType = 'USER' | 'GROUP'
+
+export interface PermissionSubject {
+  type: SubjectType
+  id: number
+  name: string
+  email: string | null
+  groups: string[]
+}
+
+export type PrimaryLevel = 'NONE' | 'READ' | 'UPDATE'
+export type ScopeLevel = 'SCHEMA' | 'TABLE' | 'COLUMN'
+
+export interface Effective {
+  value: PrimaryLevel
+  scope: string | null
+  level: ScopeLevel | null
+  group: string | null
+}
+
+export interface PermissionColumn {
+  name: string
+  typeName: string
+  primaryKey: boolean
+  foreignKey: boolean
+  nullable: boolean
+  remarks: string | null
+  primary: PrimaryLevel | null
+  effective: Effective
+}
+
+export interface PermissionTable {
+  name: string
+  view: boolean
+  remarks: string | null
+  primary: PrimaryLevel | null
+  create: boolean | null
+  delete: boolean | null
+  effective: Effective
+  columns: PermissionColumn[]
+}
+
+export interface PermissionSchema {
+  name: string
+  primary: PrimaryLevel | null
+  create: boolean | null
+  delete: boolean | null
+  effective: Effective
+  tables: PermissionTable[]
+}

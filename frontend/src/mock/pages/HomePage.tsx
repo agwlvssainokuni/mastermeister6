@@ -25,16 +25,36 @@ interface Entry {
 }
 
 const BUSINESS: Entry[] = [
-  { path: '/data', title: 'データ', icon: 'table', text: 'テーブルを選んで、行を探す・直す・追加する。CSV の出力と取込もここから。' },
-  { path: '/query', title: 'クエリ', icon: 'search', text: 'テーブルと列を選んで SQL を組み立てる。手で書いて実行することもできる。' },
+  {
+    path: '/data',
+    title: 'データ',
+    icon: 'table',
+    text: 'テーブルを選んで、行を探す・直す・追加する。CSV の出力と取込もここから。',
+  },
+  {
+    path: '/query',
+    title: 'クエリ',
+    icon: 'search',
+    text: 'テーブルと列を選んで SQL を組み立てる。手で書いて実行することもできる。',
+  },
   { path: '/saved-queries', title: '保存クエリ', icon: 'folder', text: '名前を付けて保存した SQL を実行する。' },
   { path: '/history', title: '実行の履歴', icon: 'list', text: '前に実行した SQL を確かめる・もう一度使う。' },
 ]
 
 const ADMIN: Entry[] = [
-  { path: '/users', title: '利用者と招待', icon: 'users', text: '利用者を招待する。管理者にする、止める、ロックを解く。' },
+  {
+    path: '/users',
+    title: '利用者と招待',
+    icon: 'users',
+    text: '利用者を招待する。管理者にする、止める、ロックを解く。',
+  },
   { path: '/connections', title: '接続', icon: 'settings', text: '対象の DB を登録し、テーブルの構造を取り込む。' },
-  { path: '/permissions', title: '権限', icon: 'shield', text: '利用者とグループが、どのテーブルのどの列を使えるかを決める。' },
+  {
+    path: '/permissions',
+    title: '権限',
+    icon: 'shield',
+    text: '利用者とグループが、どのテーブルのどの列を使えるかを決める。',
+  },
   { path: '/audit', title: '監査', icon: 'view', text: 'だれが、いつ、何をしたかを調べる。' },
 ]
 

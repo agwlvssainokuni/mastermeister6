@@ -80,6 +80,9 @@ tasks.withType<JavaCompile>().configureEach {
 
 // ---- 画面のビルド（npm） ----
 
+// npm が入れ終わりに書くファイル。node_modules の全体を出力にすると、何万個ものファイルを読んでしまう
+val npmMarker = "node_modules/.package-lock.json"
+
 val uiKitDir = rootProject.file("vendor/make-you-chic-ui")
 val frontendDir = rootProject.file("frontend")
 
@@ -89,7 +92,7 @@ val uiKitInstall = tasks.register<Exec>("uiKitInstall") {
     workingDir = uiKitDir
     commandLine("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
     inputs.file(uiKitDir.resolve("package-lock.json"))
-    outputs.dir(uiKitDir.resolve("node_modules"))
+    outputs.file(uiKitDir.resolve(npmMarker))
 }
 
 val uiKitBuild = tasks.register<Exec>("uiKitBuild") {
@@ -110,7 +113,7 @@ val frontendInstall = tasks.register<Exec>("frontendInstall") {
     workingDir = frontendDir
     commandLine("npm", "ci", "--no-audit", "--no-fund")
     inputs.file(frontendDir.resolve("package-lock.json"))
-    outputs.dir(frontendDir.resolve("node_modules"))
+    outputs.file(frontendDir.resolve(npmMarker))
 }
 
 fun frontendTask(name: String, script: String, text: String) = tasks.register<Exec>(name) {
@@ -149,7 +152,8 @@ tasks.bootWar {
 }
 
 springBoot {
-    buildInfo()
+    // 時刻を入れると、中身が同じでも毎回 WAR を作り直すことになる
+    buildInfo { excludes.set(setOf("time")) }
 }
 
 // ---- テスト（PLT-041） ----
@@ -158,10 +162,9 @@ springBoot {
 val colimaSocket = file("${System.getProperty("user.home")}/.colima/default/docker.sock")
 
 fun Test.common() {
-    // UTC で動く CI でも、タイムゾーンの取り違えに気づけるようにする
-    systemProperty("user.timezone", "Asia/Tokyo")
     // jqwik の作業のファイルをソースの場所に残さない
     systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
+    // UTC で動く CI でも、タイムゾーンの取り違えに気づけるようにする
     systemProperty("user.timezone", "Asia/Tokyo")
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
@@ -185,6 +188,18 @@ val integrationTest = tasks.register<Test>("integrationTest") {
         environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
     }
     shouldRunAfter(tasks.test)
+}
+
+val h2Jar = configurations.testRuntimeClasspath.map { classpath -> classpath.first { it.name.startsWith("h2-") } }
+
+tasks.register<Exec>("e2eTest") {
+    group = "verification"
+    description = "WAR をブラウザで操作して確かめる（Playwright）。初めての1回は npx playwright install chromium が要る"
+    dependsOn(tasks.bootWar)
+    workingDir = frontendDir
+    commandLine("npm", "run", "e2e")
+    environment("MM_WAR", tasks.bootWar.get().archiveFile.get().asFile.absolutePath)
+    doFirst { environment("H2_JAR", h2Jar.get().absolutePath) }
 }
 
 // ---- 書式とライセンスヘッダー ----

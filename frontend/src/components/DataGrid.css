@@ -81,7 +81,7 @@
 
 .data-grid-row--deleted .data-grid-value {
   text-decoration: line-through;
-  color: var(--color-text-muted);
+  color: var(--color-text-note);
 }
 
 .data-grid .data-grid-sticky-start,
@@ -156,12 +156,12 @@
   border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 400;
-  color: var(--color-text-muted);
+  color: var(--color-text-note);
 }
 
 .data-grid-header-sub {
   font-weight: 400;
-  color: var(--color-text-muted);
+  color: var(--color-text-note);
 }
 
 .data-grid td.data-grid-cell--editable {
@@ -204,12 +204,12 @@
 }
 
 .data-grid-null {
-  color: var(--color-text-muted);
+  color: var(--color-text-note);
   font-style: italic;
 }
 
 .data-grid-empty {
   padding: var(--space-6) !important;
   text-align: center !important;
-  color: var(--color-text-muted);
+  color: var(--color-text-note);
 }

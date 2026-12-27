@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [react()],
@@ -25,5 +24,22 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // 画面だけを開発サーバーで動かすときの、API の転送先
+    proxy: { '/api': { target: process.env['MM_API'] ?? 'http://localhost:8080' } },
+  },
+  build: {
+    // フォントを CSS に埋め込まない（CSP と、キャッシュの効きのため）
+    assetsInlineLimit: 0,
+  },
+  test: {
+    environment: 'jsdom',
+    // 混んだマシンでも、ワーカーの起動と画面のテストが時間切れにならないようにする
+    pool: 'threads',
+    maxWorkers: 3,
+    testTimeout: 20_000,
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/test/setup.ts'],
+    restoreMocks: true,
+    unstubGlobals: true,
   },
 })

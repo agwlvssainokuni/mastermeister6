@@ -30,12 +30,19 @@ const TREE = [
   {
     schema: 'sales',
     tables: [
-      { name: 'orders', label: '注文', columns: ['id PK', 'status NN', 'customer_code FK NN', 'amount NN', 'ordered_at NN', 'note'] },
+      {
+        name: 'orders',
+        label: '注文',
+        columns: ['id PK', 'status NN', 'customer_code FK NN', 'amount NN', 'ordered_at NN', 'note'],
+      },
       { name: 'customers', label: '顧客', columns: ['code PK', 'name NN', 'city', 'phone', 'memo'] },
       { name: 'products', label: '商品', columns: ['id PK', 'name NN', 'category', 'price NN'] },
     ],
   },
-  { schema: 'hr', tables: [{ name: 'employees', label: '社員', columns: ['id PK', 'name NN', 'dept_id FK', 'salary', 'joined_on'] }] },
+  {
+    schema: 'hr',
+    tables: [{ name: 'employees', label: '社員', columns: ['id PK', 'name NN', 'dept_id FK', 'salary', 'joined_on'] }],
+  },
 ]
 const SUBJECTS = [
   { id: 'u1', kind: '利用者', name: '佐藤 花子', groups: ['g1', 'g2'] },
@@ -45,7 +52,11 @@ const SUBJECTS = [
 const INITIAL: Record<string, Settings> = {
   u1: { 'sales.customers.phone': { primary: 'NONE' } },
   g1: { sales: { primary: 'READ' }, 'sales.orders': { primary: 'UPDATE', create: true, remove: false } },
-  g2: { 'sales.orders.note': { primary: 'NONE' }, 'hr.employees': { primary: 'READ' }, 'hr.employees.salary': { primary: 'NONE' } },
+  g2: {
+    'sales.orders.note': { primary: 'NONE' },
+    'hr.employees': { primary: 'READ' },
+    'hr.employees.salary': { primary: 'NONE' },
+  },
 }
 const RANK: Record<Level, number> = { NONE: 0, READ: 1, UPDATE: 2 }
 const LEVEL_LABEL: Record<Level, string> = { NONE: '見せない', READ: '読む', UPDATE: '変える' }
@@ -68,7 +79,10 @@ export function PermissionsPage() {
   const [open, setOpen] = useState(new Set(['sales', 'sales.orders', 'sales.customers']))
   const [checked, setChecked] = useState(new Set<string>())
   const [bulk, setBulk] = useState<string>('READ')
-  const [orphans, setOrphans] = useState(['sales.old_orders（主権限: 読む）', 'sales.customers.fax（主権限: 見せない）'])
+  const [orphans, setOrphans] = useState([
+    'sales.old_orders（主権限: 読む）',
+    'sales.customers.fax（主権限: 見せない）',
+  ])
   const [importing, setImporting] = useState(false)
   const subject = SUBJECTS.find((s) => s.id === subjectId)!
   const settings = all[subjectId] ?? {}
@@ -79,17 +93,28 @@ export function PermissionsPage() {
       for (const path of paths) next[path] = { ...next[path], ...patch }
       return { ...prev, [subjectId]: next }
     })
-    toast.show({ message: `${paths.length === 1 ? paths[0] : `${paths.length} 件`}の権限を保存しました。`, variant: 'success' })
+    toast.show({
+      message: `${paths.length === 1 ? paths[0] : `${paths.length} 件`}の権限を保存しました。`,
+      variant: 'success',
+    })
   }
   const effective = (path: string): { level: Level; source: string } => {
     const own = find(settings, path, 'primary')
-    if (own) return { level: own.value!, source: own.path === path ? 'この行の設定' : `${scopeName(own.path)}「${own.path}」の設定` }
+    if (own)
+      return {
+        level: own.value!,
+        source: own.path === path ? 'この行の設定' : `${scopeName(own.path)}「${own.path}」の設定`,
+      }
     const candidates = subject.groups
       .map((id) => ({ group: SUBJECTS.find((s) => s.id === id)!, found: find(all[id], path, 'primary') }))
       .filter((c) => c.found)
       .sort((a, b) => RANK[b.found!.value!] - RANK[a.found!.value!])
     const best = candidates[0]
-    if (best) return { level: best.found!.value!, source: `グループ「${best.group.name}」の${scopeName(best.found!.path)}の設定` }
+    if (best)
+      return {
+        level: best.found!.value!,
+        source: `グループ「${best.group.name}」の${scopeName(best.found!.path)}の設定`,
+      }
     return { level: 'NONE', source: '設定が無い' }
   }
   const toggle = (path: string) =>
@@ -136,7 +161,13 @@ export function PermissionsPage() {
         <td>
           <div className="permissions-name" style={{ paddingLeft: depth * 20 }}>
             {expandable ? (
-              <button type="button" className="permissions-toggle" aria-expanded={open.has(path)} aria-label={`${path}を開閉`} onClick={() => toggle(path)}>
+              <button
+                type="button"
+                className="permissions-toggle"
+                aria-expanded={open.has(path)}
+                aria-label={`${path}を開閉`}
+                onClick={() => toggle(path)}
+              >
                 <Icon name="chevron-down" size={14} />
               </button>
             ) : (
@@ -155,7 +186,10 @@ export function PermissionsPage() {
           <Select
             aria-label={`${path}の主権限`}
             value={setting?.primary ?? ''}
-            options={[{ value: '', label: '未設定（引き継ぐ）' }, ...(['NONE', 'READ', 'UPDATE'] as const).map((l) => ({ value: l, label: LEVEL_LABEL[l] }))]}
+            options={[
+              { value: '', label: '未設定（引き継ぐ）' },
+              ...(['NONE', 'READ', 'UPDATE'] as const).map((l) => ({ value: l, label: LEVEL_LABEL[l] })),
+            ]}
             onChange={(value) => change([path], { primary: (value || undefined) as Level | undefined })}
           />
         </td>
@@ -175,7 +209,11 @@ export function PermissionsPage() {
       <div className="mock-page-header">
         <h1>権限</h1>
         <div className="mock-page-header-actions">
-          <Button size="sm" variant="secondary" onClick={() => toast.show({ message: 'この接続の権限を YAML で出力します。' })}>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => toast.show({ message: 'この接続の権限を YAML で出力します。' })}
+          >
             YAML 出力
           </Button>
           <Button size="sm" variant="secondary" onClick={() => setImporting(true)}>
@@ -252,7 +290,9 @@ export function PermissionsPage() {
       {orphans.length > 0 && (
         <section className="mock-page">
           <h2>対象なし</h2>
-          <p className="mock-muted">取り込んだ構造に無い名前の権限です。同じ名前のテーブルや列が戻ると、また効きます。</p>
+          <p className="mock-muted">
+            取り込んだ構造に無い名前の権限です。同じ名前のテーブルや列が戻ると、また効きます。
+          </p>
           <table className="mock-list-table">
             <tbody>
               {orphans.map((name) => (
@@ -306,9 +346,7 @@ export function PermissionsPage() {
           <Alert variant="warning" title="この接続の権限を、すべて置き換えます">
             permissions-dev.yaml の内容にします。まだ何も変えていません。
           </Alert>
-          <p>
-            増える設定 2 件・変わる設定 1 件・消える設定 1 件（変わらない設定 5 件）
-          </p>
+          <p>増える設定 2 件・変わる設定 1 件・消える設定 1 件（変わらない設定 5 件）</p>
           <table className="mock-list-table">
             <thead>
               <tr>

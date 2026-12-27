@@ -17,6 +17,7 @@
 import './DataGrid.css'
 import { Icon, Tooltip } from 'make-you-chic-ui'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 export type RowState = 'added' | 'changed' | 'deleted' | 'error'
 export type CellState = 'changed' | 'error'
@@ -65,6 +66,7 @@ const MARK: Record<RowState, string> = { added: '＋', changed: '●', deleted: 
 const MARK_WIDTH = 36
 
 export function DataGrid<T>(props: DataGridProps<T>) {
+  const { t } = useTranslation()
   const { columns, rows, sort } = props
   const showMark = props.rowState !== undefined
   let left = showMark ? MARK_WIDTH : 0
@@ -92,7 +94,7 @@ export function DataGrid<T>(props: DataGridProps<T>) {
       <table className="data-grid" aria-label={props['aria-label']}>
         <thead>
           <tr>
-            {showMark && <th className="data-grid-mark data-grid-sticky-start" aria-label="状態" />}
+            {showMark && <th className="data-grid-mark data-grid-sticky-start" aria-label={t('grid.state')} />}
             {columns.map((column) => {
               const sticky = stickyProps(column)
               const active = sort?.key === column.key ? sort.direction : undefined
@@ -115,15 +117,17 @@ export function DataGrid<T>(props: DataGridProps<T>) {
                   </button>
                   {column.lockedReason && (
                     <Tooltip content={column.lockedReason}>
+                      {/* 理由をキーボードだけでも読めるようにする */}
+                      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                       <span tabIndex={0} className="data-grid-header-lock">
-                        読取
+                        {t('grid.readOnly')}
                       </span>
                     </Tooltip>
                   )}
                 </th>
               )
             })}
-            {props.renderActions && <th className="data-grid-sticky-end">操作</th>}
+            {props.renderActions && <th className="data-grid-sticky-end">{t('grid.actions')}</th>}
           </tr>
         </thead>
         <tbody>
@@ -170,7 +174,7 @@ export function DataGrid<T>(props: DataGridProps<T>) {
                         <button
                           type="button"
                           className="data-grid-cell-button"
-                          aria-label={`${column.header}を編集`}
+                          aria-label={t('grid.editCell', { name: column.header })}
                           onClick={() => props.onEdit?.(row, column.key)}
                         >
                           {value}

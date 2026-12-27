@@ -1,0 +1,48 @@
+/*
+ * Copyright 2026 agwlvssainokuni
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import type { TFunction } from 'i18next'
+import { NETWORK, type ApiError } from '../api/problem'
+
+/** エラーの文言。応答が届いていれば、サーバーが今の言語で返したものを使う。 */
+export function problemText(error: ApiError, t: TFunction): { title: string; detail: string } {
+  const { code, title, detail } = error.problem
+  return code === NETWORK ? { title: t('common.networkTitle'), detail: t('common.networkDetail') } : { title, detail }
+}
+
+const REASONS = new Set([
+  'REQUIRED',
+  'TOO_SHORT',
+  'TOO_LONG',
+  'TOO_COMMON',
+  'INVALID_VALUE',
+  'INVALID_CHARACTER',
+  'MISMATCH',
+  'DUPLICATE',
+  'NOT_ALLOWED',
+  'OUT_OF_RANGE',
+  'TOO_MANY_DIGITS',
+  'NOT_A_CHOICE',
+  'PATTERN_MISMATCH',
+  'NOT_NULL',
+] as const)
+type Reason = typeof REASONS extends Set<infer R> ? R : never
+
+/** 項目の誤りの文言（COM-003）。誤りが無ければ undefined */
+export function fieldText(error: ApiError | undefined, field: string, t: TFunction): string | undefined {
+  const reason = error?.reasonOf(field)
+  if (reason === undefined) return undefined
+  return t(`field.${REASONS.has(reason as Reason) ? (reason as Reason) : 'INVALID_VALUE'}`)
+}

@@ -46,7 +46,8 @@ const OPERATOR_LABEL: Record<Operator, string> = {
 }
 const operatorsFor = (column: ColumnDef): Operator[] => {
   if (column.type === 'BOOLEAN') return ['eq', 'null', 'notNull']
-  if (column.type === 'STRING') return column.widget === 'SELECT' ? ['eq', 'ne', 'null', 'notNull'] : ['contains', 'eq', 'ne', 'null', 'notNull']
+  if (column.type === 'STRING')
+    return column.widget === 'SELECT' ? ['eq', 'ne', 'null', 'notNull'] : ['contains', 'eq', 'ne', 'null', 'notNull']
   return ['eq', 'ne', 'ge', 'le', 'null', 'notNull']
 }
 const columnOf = (name: string) => ORDER_COLUMNS.find((c) => c.name === name)!
@@ -60,7 +61,9 @@ function matches(row: Row, condition: Condition) {
   if (condition.value === '') return true
   if (value === null) return false
   if (condition.operator === 'contains') return value.includes(condition.value)
-  const [a, b] = numeric(columnOf(condition.column)) ? [Number(value), Number(condition.value)] : [value, condition.value]
+  const [a, b] = numeric(columnOf(condition.column))
+    ? [Number(value), Number(condition.value)]
+    : [value, condition.value]
   if (condition.operator === 'eq') return a === b
   if (condition.operator === 'ne') return a !== b
   return condition.operator === 'ge' ? a >= b : a <= b
@@ -192,7 +195,8 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
     }
     for (const [id, values] of [...updates, ...added.map((r) => [r.id, r.values] as const)]) {
       const amount = values.amount
-      if (amount != null && !/^[+-]?\d+(\.\d{1,2})?$/.test(amount)) found.set(`${id}/amount`, '数で入れてください（小数は2桁まで）')
+      if (amount != null && !/^[+-]?\d+(\.\d{1,2})?$/.test(amount))
+        found.set(`${id}/amount`, '数で入れてください（小数は2桁まで）')
       else if (amount != null && Number(amount) < 0) found.set(`${id}/amount`, '0 以上にしてください')
     }
     setErrors(found)
@@ -210,7 +214,10 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
       ...added.map((r) => ({ ...r.values, id: String(++next), updated_at: '2026-12-27 10:00:00' })),
       ...prev.filter((r) => !deletes.has(r.id!)).map((r) => ({ ...r, ...updates.get(r.id!) })),
     ])
-    toast.show({ message: `追加 ${added.length}・変更 ${updates.size}・削除 ${deletes.size} を反映しました。`, variant: 'success' })
+    toast.show({
+      message: `追加 ${added.length}・変更 ${updates.size}・削除 ${deletes.size} を反映しました。`,
+      variant: 'success',
+    })
     discard()
   }
 
@@ -252,13 +259,25 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         </span>
         <span className="mock-muted">{table.comment}</span>
         <div className="mock-page-header-actions">
-          <Button variant="secondary" size="sm" onClick={() => toast.show({ message: 'テーブルの構造の画面のモックはありません。' })}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => toast.show({ message: 'テーブルの構造の画面のモックはありません。' })}
+          >
             構造
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => toast.show({ message: `絞り込んだ ${filtered.length} 件を CSV で出力します。` })}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => toast.show({ message: `絞り込んだ ${filtered.length} 件を CSV で出力します。` })}
+          >
             CSV 出力
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => toast.show({ message: 'CSV の内容を、未反映の変更として取り込みます。' })}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => toast.show({ message: 'CSV の内容を、未反映の変更として取り込みます。' })}
+          >
             CSV 取込
           </Button>
           <Button size="sm" onClick={addRow}>
@@ -269,7 +288,8 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
 
       {hint && (
         <Alert variant="info" title="モックで試せること" onDismiss={() => setHint(false)}>
-          セルを押すと編集できます。金額を負の数にして反映すると誤りの表示、ID 1132 の行を変えて反映すると同時編集の表示になります。変更を残したままページや並びを変えても、変更は残ります。
+          セルを押すと編集できます。金額を負の数にして反映すると誤りの表示、ID 1132
+          の行を変えて反映すると同時編集の表示になります。変更を残したままページや並びを変えても、変更は残ります。
         </Alert>
       )}
 
@@ -317,7 +337,12 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                   onChange={(value) => update({ value })}
                 />
               )}
-              <Button variant="ghost" size="sm" aria-label="この条件を外す" onClick={() => setDraft((prev) => prev.filter((c) => c.id !== condition.id))}>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="この条件を外す"
+                onClick={() => setDraft((prev) => prev.filter((c) => c.id !== condition.id))}
+              >
                 <Icon name="close" size={16} />
               </Button>
             </div>
@@ -338,14 +363,18 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => setDraft((prev) => [...prev, { id: Date.now(), column: 'amount', operator: 'ge', value: '' }])}
+            onClick={() =>
+              setDraft((prev) => [...prev, { id: Date.now(), column: 'amount', operator: 'ge', value: '' }])
+            }
           >
             ＋ 条件を足す
           </Button>
           <Button
             size="sm"
             onClick={() => {
-              const conditions = draft.filter((c) => c.value !== '' || c.operator === 'null' || c.operator === 'notNull')
+              const conditions = draft.filter(
+                (c) => c.value !== '' || c.operator === 'null' || c.operator === 'notNull',
+              )
               setApplied({ conditions, raw: rawDraft.trim() })
               setPage(1)
             }}
@@ -362,7 +391,9 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                 <button
                   type="button"
                   aria-label={`${column.label}の条件を外す`}
-                  onClick={() => setApplied((prev) => ({ ...prev, conditions: prev.conditions.filter((x) => x.id !== c.id) }))}
+                  onClick={() =>
+                    setApplied((prev) => ({ ...prev, conditions: prev.conditions.filter((x) => x.id !== c.id) }))
+                  }
                 >
                   <Icon name="close" size={12} />
                 </button>
@@ -372,7 +403,11 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
           {applied.raw && (
             <span className="records-chip mock-mono">
               {applied.raw}
-              <button type="button" aria-label="手入力の条件を外す" onClick={() => setApplied((prev) => ({ ...prev, raw: '' }))}>
+              <button
+                type="button"
+                aria-label="手入力の条件を外す"
+                onClick={() => setApplied((prev) => ({ ...prev, raw: '' }))}
+              >
                 <Icon name="close" size={12} />
               </button>
             </span>
@@ -387,7 +422,9 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         rows={rows}
         rowId={(row) => row.id}
         rowState={stateOf}
-        rowStateLabel={(state) => ({ added: '追加', changed: '変更あり', deleted: '削除する', error: '誤りあり' })[state]}
+        rowStateLabel={(state) =>
+          ({ added: '追加', changed: '変更あり', deleted: '削除する', error: '誤りあり' })[state]
+        }
         cellState={(row, name) => {
           const message = errors.get(`${row.id}/${name}`)
           if (message) return { state: 'error', message }
@@ -425,14 +462,21 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         )}
         sort={sort}
         onSort={(key) =>
-          setSort((prev) => (prev?.key !== key ? { key, direction: 'asc' } : prev.direction === 'asc' ? { key, direction: 'desc' } : null))
+          setSort((prev) =>
+            prev?.key !== key
+              ? { key, direction: 'asc' }
+              : prev.direction === 'asc'
+                ? { key, direction: 'desc' }
+                : null,
+          )
         }
         emptyMessage="条件に当たる行はありません。"
       />
 
       <div className="records-footer">
         <span>
-          {filtered.length === 0 ? 0 : (current - 1) * pageSize + 1}–{Math.min(current * pageSize, filtered.length)} / {filtered.length} 件
+          {filtered.length === 0 ? 0 : (current - 1) * pageSize + 1}–{Math.min(current * pageSize, filtered.length)} /{' '}
+          {filtered.length} 件
         </span>
         <div className="records-pager">
           <Select
@@ -490,7 +534,12 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         </div>
       </Modal>
 
-      <Modal open={dialog === 'discard'} onClose={() => setDialog(null)} title="変更をすべて捨てますか" role="alertdialog">
+      <Modal
+        open={dialog === 'discard'}
+        onClose={() => setDialog(null)}
+        title="変更をすべて捨てますか"
+        role="alertdialog"
+      >
         <p>未反映の {pendingCount} 件を捨てます。元には戻せません。</p>
         <div className="mock-button-row">
           <Button variant="secondary" onClick={() => setDialog(null)}>
@@ -532,8 +581,9 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                 <td>
                   {Object.entries(values).map(([name, value]) => (
                     <div key={name}>
-                      {columnOf(name).label}: <span className="records-diff-old">{display(columnOf(name), original(id)?.[name] ?? null)}</span> →{' '}
-                      <strong>{display(columnOf(name), value)}</strong>
+                      {columnOf(name).label}:{' '}
+                      <span className="records-diff-old">{display(columnOf(name), original(id)?.[name] ?? null)}</span>{' '}
+                      → <strong>{display(columnOf(name), value)}</strong>
                     </div>
                   ))}
                 </td>
@@ -550,7 +600,13 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         </table>
       </Modal>
 
-      <Modal open={dialog === 'conflict'} onClose={() => setDialog(null)} title="ほかの人が先に変えています" size="lg" role="alertdialog">
+      <Modal
+        open={dialog === 'conflict'}
+        onClose={() => setDialog(null)}
+        title="ほかの人が先に変えています"
+        size="lg"
+        role="alertdialog"
+      >
         <div className="mock-modal-body">
           <p>ID 1132 の行は、画面を開いた後に変わりました。何も反映していません。</p>
           <table className="mock-list-table">
@@ -569,7 +625,11 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                 <td>
                   <strong>夕方に変更</strong>
                 </td>
-                <td>{updates.get('1132')?.note !== undefined ? display(columnOf('note'), updates.get('1132')!.note!) : '（変えていない）'}</td>
+                <td>
+                  {updates.get('1132')?.note !== undefined
+                    ? display(columnOf('note'), updates.get('1132')!.note!)
+                    : '（変えていない）'}
+                </td>
               </tr>
               {Object.entries(updates.get('1132') ?? {})
                 .filter(([name]) => name !== 'note')
@@ -648,7 +708,12 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
         </div>
       </Modal>
 
-      <Modal open={detailRow !== undefined} onClose={() => setDetail(null)} title={detailRow?.added ? '追加する行' : `ID ${detail} の詳細`} size="lg">
+      <Modal
+        open={detailRow !== undefined}
+        onClose={() => setDetail(null)}
+        title={detailRow?.added ? '追加する行' : `ID ${detail} の詳細`}
+        size="lg"
+      >
         {detailRow && (
           <div className="records-detail">
             {ORDER_COLUMNS.map((column) => {
@@ -663,9 +728,18 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                   {!editable ? (
                     display(column, value)
                   ) : column.widget === 'CHECKBOX' ? (
-                    <Checkbox label="はい" checked={value === 'true'} onChange={(checked) => setValue(detailRow, column.name, String(checked))} />
+                    <Checkbox
+                      label="はい"
+                      checked={value === 'true'}
+                      onChange={(checked) => setValue(detailRow, column.name, String(checked))}
+                    />
                   ) : column.widget === 'SELECT' ? (
-                    <Select aria-label={column.label} options={column.options ?? []} value={value ?? ''} onChange={(v) => setValue(detailRow, column.name, v)} />
+                    <Select
+                      aria-label={column.label}
+                      options={column.options ?? []}
+                      value={value ?? ''}
+                      onChange={(v) => setValue(detailRow, column.name, v)}
+                    />
                   ) : (
                     <TextInput
                       aria-label={column.label}
@@ -677,7 +751,9 @@ export function RecordsPage(props: { onDirtyChange: (dirty: boolean) => void; on
                   )}
                 </span>,
                 <span key={`${column.name}-note`} className="mock-muted">
-                  {column.widget === 'REFERENCE' ? customerName(value) : (column.lockedReason ?? (column.primaryKey && !detailRow.added ? '主キーは変えられません' : ''))}
+                  {column.widget === 'REFERENCE'
+                    ? customerName(value)
+                    : (column.lockedReason ?? (column.primaryKey && !detailRow.added ? '主キーは変えられません' : ''))}
                 </span>,
               ]
             })}

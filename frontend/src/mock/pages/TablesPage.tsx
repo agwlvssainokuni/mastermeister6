@@ -21,7 +21,9 @@ import { TABLES } from '../data'
 
 export function TablesPage({ onOpen }: { onOpen: (schema: string, name: string) => void }) {
   const [text, setText] = useState('')
-  const rows = TABLES.filter((t) => `${t.schema}.${t.name} ${t.label} ${t.comment}`.toLowerCase().includes(text.trim().toLowerCase()))
+  const rows = TABLES.filter((t) =>
+    `${t.schema}.${t.name} ${t.label} ${t.comment}`.toLowerCase().includes(text.trim().toLowerCase()),
+  )
   const schemas = [...new Set(rows.map((t) => t.schema))]
   return (
     <div className="mock-page">
