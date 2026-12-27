@@ -18,6 +18,7 @@ package cherry.mastermeister.query;
 import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
+import cherry.mastermeister.connection.Deadline;
 import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.TargetDatabases;
 import cherry.mastermeister.connection.TargetErrors;
@@ -75,6 +76,7 @@ class QueryRunner {
             databases.runInTransaction(target, dialect::beginReadOnly, connection -> {
                 // テーブルには完全な名前を付けてあるが、関数と型のために切り替える
                 dialect.switchSchema(connection, schema);
+                dialect.limitTime(connection, properties.target().statementTimeout());
                 try {
                     read(connection, dialect, query, skip, limit, sink);
                 } catch (IOException e) {
@@ -100,10 +102,12 @@ class QueryRunner {
             for (int i = 0; i < query.values().size(); i++) {
                 dialect.bind(statement, i + 1, query.values().get(i));
             }
+            Deadline deadline = Deadline.after(properties.target().statementTimeout());
             try (ResultSet rs = statement.executeQuery()) {
                 List<ResultColumn> columns = columns(dialect, rs.getMetaData());
                 sink.columns(columns);
                 for (int number = 1; rs.next(); number++) {
+                    deadline.check();
                     if (number <= skip) {
                         continue;
                     }

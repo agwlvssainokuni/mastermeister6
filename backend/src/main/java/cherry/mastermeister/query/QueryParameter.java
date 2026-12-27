@@ -38,6 +38,10 @@ import java.util.Set;
 public record QueryParameter(String name, ValueType type, Boolean multiple, String value, List<String> values) {
 
     private static final int MAX_VALUES = 500;
+
+    /** すべての値を合わせた長さ。履歴に残せる長さを超えさせない */
+    private static final int MAX_LENGTH = 100_000;
+
     private static final Set<ValueType> TYPES = EnumSet.of(
             ValueType.STRING,
             ValueType.INTEGER,
@@ -56,6 +60,7 @@ public record QueryParameter(String name, ValueType type, Boolean multiple, Stri
         List<FieldError> errors = new ArrayList<>();
         List<QueryParameter> used = new ArrayList<>();
         Map<String, List<Object>> values = new HashMap<>();
+        int length = 0;
         for (CheckedQuery.Parameter wanted : query.parameters()) {
             String path = "parameters." + wanted.name();
             QueryParameter found = find(given, wanted.name());
@@ -63,7 +68,8 @@ public record QueryParameter(String name, ValueType type, Boolean multiple, Stri
                 errors.add(new FieldError(path, FieldError.REQUIRED));
                 continue;
             }
-            String reason = found.check();
+            length += found.length();
+            String reason = length > MAX_LENGTH ? FieldError.TOO_LONG : found.check();
             if (reason != null) {
                 errors.add(new FieldError(path, reason));
                 continue;
@@ -97,6 +103,17 @@ public record QueryParameter(String name, ValueType type, Boolean multiple, Stri
     /** 値を持たない、名前と型だけのもの。保存クエリに残す */
     QueryParameter withoutValue() {
         return new QueryParameter(name, type, isMultiple(), null, null);
+    }
+
+    private int length() {
+        if (!isMultiple()) {
+            return value == null ? 0 : value.length();
+        }
+        return values == null
+                ? 0
+                : values.stream()
+                        .mapToInt(text -> text == null ? 0 : text.length())
+                        .sum();
     }
 
     private String check() {

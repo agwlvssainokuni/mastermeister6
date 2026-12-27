@@ -15,7 +15,10 @@
  */
 package cherry.mastermeister.connection.dialect;
 
+import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 
@@ -30,6 +33,14 @@ public class MariaDbDialect extends MySqlDialect {
     @Override
     public String errorMessage(SQLException e) {
         return String.valueOf(e.getMessage()).replaceFirst("^\\(conn=[0-9]+\\) ", "");
+    }
+
+    /** MariaDB では、名前も単位（秒）も違う。 */
+    @Override
+    public void limitTime(Connection connection, Duration limit) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET SESSION max_statement_time = " + limit.toMillis() / 1000.0);
+        }
     }
 
     /** MariaDB のドライバーは、負の数を受け付けず、行の数で指定する。 */

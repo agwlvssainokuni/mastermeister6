@@ -53,18 +53,23 @@ interface Work {
   handSql: string | null
   schema: string
   drafts: Drafts
+  /** 保存クエリを、保存したとおりに実行するか。直し始めたら false */
+  asSaved: boolean
 }
-/** 利用者と接続ごとの書きかけ。同じタブで別の人がログインしても、前の人の内容は出さない */
+/**
+ * 利用者と接続ごとの書きかけ。同じタブで別の人がログインしても、前の人の内容は出さない。
+ * 保存クエリと履歴を開いて直した内容は、その画面の番号ごとに持ち、「戻る」で続きから始められるようにする。
+ */
 const works = new Map<string, Work>()
 
 /** クエリの画面（QRY・UI-041）。?saved= で保存クエリを、?history= で履歴を開く。 */
 export function QueryPage() {
   // 開き直すたびに読み直す。上書きした保存クエリを、古い内容のまま見せないため
   const { key } = useLocation()
-  return <Loader key={key} />
+  return <Loader key={key} place={key} />
 }
 
-function Loader() {
+function Loader({ place }: { place: string }) {
   const { t } = useTranslation()
   const { connectionId = '' } = useParams()
   const [params] = useSearchParams()
@@ -92,7 +97,15 @@ function Loader() {
       </Page>
     )
   }
-  return <Editor connectionId={connectionId} schemas={schemas.data ?? []} saved={saved.data} history={history.data} />
+  return (
+    <Editor
+      connectionId={connectionId}
+      schemas={schemas.data ?? []}
+      saved={saved.data}
+      history={history.data}
+      place={place}
+    />
+  )
 }
 
 interface EditorProps {
@@ -100,6 +113,8 @@ interface EditorProps {
   schemas: string[]
   saved: SavedQuery | undefined
   history: QueryExecution | undefined
+  /** ブラウザの履歴の中での、この画面の番号 */
+  place: string
 }
 
 function initialWork(
@@ -107,22 +122,31 @@ function initialWork(
   timeZone: string,
   kept: Work | undefined,
 ): Work {
-  const remembered = recallSchema(connectionId)
-  const wanted = history?.schema ?? remembered
-  const schema = wanted !== null && schemas.includes(wanted) ? wanted : (schemas[0] ?? '')
+  if (kept && (kept.schema === '' || schemas.includes(kept.schema))) return kept
   if (history) {
     return {
       tab: 1,
       builder: EMPTY,
       handSql: history.sql,
-      schema,
+      // 使えなくなっていたら、黙って別のスキーマにせず、選び直してもらう
+      schema: schemas.includes(history.schema) ? history.schema : '',
       drafts: toDrafts(history.parameters, timeZone, true),
+      asSaved: saved !== undefined && history.sql === saved.sql,
     }
   }
+  const remembered = recallSchema(connectionId)
+  const schema = remembered !== null && schemas.includes(remembered) ? remembered : (schemas[0] ?? '')
   if (saved) {
-    return { tab: 1, builder: EMPTY, handSql: saved.sql, schema, drafts: toDrafts(saved.parameters, timeZone, false) }
+    return {
+      tab: 1,
+      builder: EMPTY,
+      handSql: saved.sql,
+      schema,
+      drafts: toDrafts(saved.parameters, timeZone, false),
+      asSaved: true,
+    }
   }
-  return kept && schemas.includes(kept.schema) ? kept : { tab: 0, builder: EMPTY, handSql: null, schema, drafts: {} }
+  return { tab: 0, builder: EMPTY, handSql: null, schema, drafts: {}, asSaved: false }
 }
 
 function Editor(props: EditorProps) {
@@ -131,21 +155,19 @@ function Editor(props: EditorProps) {
   const { connectionId, schemas, saved, history } = props
   const user = useUser()
   const timeZone = user.timeZone ?? browserTimeZone()
-  const workKey = `${user.id}:${connectionId}`
+  const fresh = saved === undefined && history === undefined
+  const workKey = `${user.id}:${connectionId}:${fresh ? '' : props.place}`
   const [work, setWork] = useState<Work>(() => initialWork(props, timeZone, works.get(workKey)))
-  /** 保存クエリを、保存したとおりに実行するか。直し始めたら false */
-  const [asSaved, setAsSaved] = useState(saved !== undefined && (history === undefined || history.sql === saved.sql))
   const [saving, setSaving] = useState(false)
   const [result, setResult] = useState<Result>()
   const [openError, setOpenError] = useState<ApiError>()
   const running = useSubmit()
   const [opening, setOpening] = useState(false)
-  const { tab, builder, handSql, schema, drafts } = work
+  const { tab, builder, handSql, schema, drafts, asSaved } = work
   const update = (patch: Partial<Work>) => setWork((previous) => ({ ...previous, ...patch }))
-  const fresh = saved === undefined && history === undefined
   useEffect(() => {
-    if (fresh) works.set(workKey, work)
-  }, [fresh, workKey, work])
+    works.set(workKey, work)
+  }, [workKey, work])
 
   const base = `/api/connections/${connectionId}/queries`
   const catalog = useApi<BuilderTable[]>(
@@ -191,8 +213,7 @@ function Editor(props: EditorProps) {
     setOpening(true)
     try {
       const model = await call<QueryModel>('POST', `${base}/parse`, { schema, sql })
-      update({ builder: fromModel(model), handSql: null, tab: 0 })
-      setAsSaved(false)
+      update({ builder: fromModel(model), handSql: null, tab: 0, asSaved: false })
     } catch (cause) {
       setOpenError(toApiError(cause))
     }
@@ -224,11 +245,16 @@ function Editor(props: EditorProps) {
         <Alert
           variant="info"
           title={t(asSaved ? 'query.openedSaved' : 'query.editingSaved', { name: saved.name })}
-          action={asSaved ? { label: t('query.edit'), onClick: () => setAsSaved(false) } : undefined}
+          action={asSaved ? { label: t('query.edit'), onClick: () => update({ asSaved: false }) } : undefined}
         >
           {asSaved
             ? (saved.description ?? t('query.openedSavedText'))
             : t(saved.mine ? 'query.editingMine' : 'query.editingOthers')}
+        </Alert>
+      )}
+      {history && schema === '' && (
+        <Alert variant="warning" title={t('query.schemaGoneTitle', { name: history.schema })}>
+          {t('query.schemaGoneText')}
         </Alert>
       )}
       <Tabs
@@ -250,7 +276,7 @@ function Editor(props: EditorProps) {
                     action={
                       builder === EMPTY
                         ? undefined
-                        : { label: t('query.handRevert'), onClick: () => update({ handSql: null }) }
+                        : { label: t('query.handRevert'), onClick: () => update({ handSql: null, asSaved: false }) }
                     }
                   >
                     {t('query.handText')}
@@ -336,7 +362,10 @@ function Editor(props: EditorProps) {
           <FormField label={t('query.schema')}>
             <Select
               value={schema}
-              options={schemas.map((name) => ({ value: name, label: name }))}
+              options={[
+                ...(schema === '' ? [{ value: '', label: t('query.chooseSchema') }] : []),
+                ...schemas.map((name) => ({ value: name, label: name })),
+              ]}
               onChange={(name) => {
                 update({ schema: name })
                 rememberSchema(connectionId, name)
@@ -345,7 +374,7 @@ function Editor(props: EditorProps) {
           </FormField>
           <Button
             loading={running.running}
-            disabled={sql.trim() === '' || settling || missing || problem !== undefined}
+            disabled={schema === '' || sql.trim() === '' || settling || missing || problem !== undefined}
             onClick={run}
           >
             {t('query.run')}

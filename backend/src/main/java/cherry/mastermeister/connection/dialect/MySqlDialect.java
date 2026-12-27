@@ -21,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -162,6 +163,13 @@ public class MySqlDialect implements Dialect {
                         index, instant.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
             case UUID uuid -> statement.setString(index, uuid.toString());
             default -> Dialect.super.bind(statement, index, value);
+        }
+    }
+
+    @Override
+    public void limitTime(Connection connection, Duration limit) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET SESSION max_execution_time = " + limit.toMillis());
         }
     }
 

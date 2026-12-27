@@ -302,7 +302,11 @@ class QueryBuilderTest {
         QueryModel model = new QueryModel(
                 List.of(
                         new Source("orders", "o", null, null),
-                        new Source("secrets", "s", JoinKind.INNER, null),
+                        new Source(
+                                "secrets",
+                                "s",
+                                JoinKind.INNER,
+                                List.of(new On(new ColumnRef("O", "id"), new ColumnRef("o", "id")))),
                         new Source("orders", "O", JoinKind.INNER, List.of(new On(new ColumnRef("o", "id"), null)))),
                 null,
                 List.of(new Item(col("x", "id"), null)),
@@ -324,9 +328,9 @@ class QueryBuilderTest {
                 .contains(
                         "tables[1].table NOT_ALLOWED",
                         "tables[2].alias DUPLICATE",
-                        "tables[1].on REQUIRED",
                         "tables[2].on[0].right.column REQUIRED",
                         "columns[0].column NOT_FOUND",
+                        "tables[1].on[0].left.column NOT_JOINED_YET",
                         "where[0].operator NOT_ALLOWED",
                         "where[1].values[0] INVALID_VALUE",
                         "where[2].values[1] REQUIRED",

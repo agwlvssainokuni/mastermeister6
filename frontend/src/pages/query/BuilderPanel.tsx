@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 import { Alert, Button, Checkbox, Select, Tabs, TextInput } from 'make-you-chic-ui'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiError } from '../../api/problem'
 import type { BuilderTable, ColumnRef, JoinKind, QueryCondition, QuerySource, Term } from '../../api/types'
 import { reasonText } from '../../components/problemText'
 import {
   addTable,
+  aliasProblem,
   changeTable,
   firstWithoutJoin,
   keyed,
@@ -116,7 +118,7 @@ export function BuilderPanel({ builder, catalog, error, timeZone, onChange }: Bu
               </span>
             )
           }
-          render={(source, _, update) => (
+          render={(source, index, update) => (
             <>
               {source.join === null ? (
                 <span className="query-item-caption">{t('query.firstTable')}</span>
@@ -141,13 +143,25 @@ export function BuilderPanel({ builder, catalog, error, timeZone, onChange }: Bu
                 />
               </Cell>
               <Cell size="alias">
-                <TextInput
-                  aria-label={t('query.alias')}
-                  value={source.alias}
+                <AliasField
+                  key={source.alias}
+                  builder={builder}
+                  source={source}
                   onChange={(alias) => onChange(renameAlias(builder, source.id, alias))}
                 />
               </Cell>
-              {source.join !== null && <OnFields source={source} options={options} onChange={(on) => update({ on })} />}
+              {source.join !== null && (
+                <OnFields
+                  source={source}
+                  options={columnOptions(
+                    { ...builder, tables: builder.tables.slice(0, index + 1) },
+                    catalog,
+                    i18n.language,
+                  )}
+                  all={options}
+                  onChange={(on) => update({ on })}
+                />
+              )}
             </>
           )}
         />
@@ -304,26 +318,63 @@ function addAllColumns(builder: Builder, catalog: BuilderTable[], source: QueryS
   return { ...builder, columns: [...builder.columns, ...added] }
 }
 
+/**
+ * 別名の欄。打ち終わってから組み立てに入れる。
+ * 1文字ごとに入れると、打っている途中でほかの別名と同じになったときに、列の指し先が混ざってしまう。
+ */
+function AliasField(props: { builder: Builder; source: Keyed<QuerySource>; onChange: (alias: string) => void }) {
+  const { t } = useTranslation()
+  const { builder, source } = props
+  const [text, setText] = useState(source.alias)
+  const problem = aliasProblem(builder, source.id, text)
+  const commit = () => {
+    if (text !== source.alias && problem === undefined) props.onChange(text)
+  }
+  return (
+    <>
+      <TextInput
+        aria-label={t('query.alias')}
+        aria-invalid={problem !== undefined}
+        value={text}
+        onChange={setText}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') commit()
+        }}
+      />
+      {problem && <span className="query-item-problem">{reasonText(problem, t)}</span>}
+    </>
+  )
+}
+
 function OnFields(props: {
   source: QuerySource
+  /** 選べる列。ここまでに並んでいるテーブルのもの */
   options: { value: string; label: string }[]
+  /** すべてのテーブルの列。順番を入れ替えて選べなくなったものも、選んである間は見せる */
+  all: { value: string; label: string }[]
   onChange: (on: QuerySource['on']) => void
 }) {
   const { t } = useTranslation()
   const { source, onChange } = props
-  const choices = [{ value: '', label: t('records.choose') }, ...props.options]
-  const side = (index: number, name: 'left' | 'right') => (
-    <Cell>
-      <Select
-        aria-label={t(name === 'left' ? 'query.leftColumn' : 'query.rightColumn')}
-        value={refKey(source.on[index]?.[name] ?? null)}
-        options={choices}
-        onChange={(key) =>
-          onChange(source.on.map((entry, at) => (at === index ? { ...entry, [name]: parseRef(key) } : entry)))
-        }
-      />
-    </Cell>
-  )
+  const side = (index: number, name: 'left' | 'right') => {
+    const chosen = refKey(source.on[index]?.[name] ?? null)
+    const missing = props.options.some(({ value }) => value === chosen)
+      ? []
+      : props.all.filter(({ value }) => value === chosen)
+    return (
+      <Cell>
+        <Select
+          aria-label={t(name === 'left' ? 'query.leftColumn' : 'query.rightColumn')}
+          value={chosen}
+          options={[{ value: '', label: t('records.choose') }, ...props.options, ...missing]}
+          onChange={(key) =>
+            onChange(source.on.map((entry, at) => (at === index ? { ...entry, [name]: parseRef(key) } : entry)))
+          }
+        />
+      </Cell>
+    )
+  }
   return (
     <>
       {source.on.map((_, index) => (

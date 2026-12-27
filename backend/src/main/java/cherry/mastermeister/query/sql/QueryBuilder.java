@@ -93,7 +93,7 @@ public final class QueryBuilder {
         }
         lines.add(String.join(",\n", items));
         for (int i = 0; i < model.tables().size(); i++) {
-            lines.add(from(model.tables().get(i), "tables[" + i + "]", i == 0));
+            lines.add(from(model.tables(), i, "tables[" + i + "]"));
         }
         conditions(lines, "WHERE", "where", model.where(), false);
         List<String> groups = new ArrayList<>();
@@ -147,12 +147,13 @@ public final class QueryBuilder {
                 && name.chars().allMatch(c -> c >= ' ');
     }
 
-    private String from(Source source, String path, boolean first) {
+    private String from(List<Source> sources, int index, String path) {
+        Source source = sources.get(index);
         String table = source.table() == null ? "" : name(source.table());
         String named = source.alias() == null || source.alias().equals(source.table())
                 ? table
                 : table + " " + name(source.alias());
-        if (first) {
+        if (index == 0) {
             return "FROM " + named;
         }
         if (source.join() == null) {
@@ -165,9 +166,22 @@ public final class QueryBuilder {
         for (int i = 0; i < source.on().size(); i++) {
             On condition = source.on().get(i);
             String at = path + ".on[" + i + "]";
-            on.add(column(condition.left(), at + ".left") + " = " + column(condition.right(), at + ".right"));
+            // 条件に書けるのは、そこまでに並んでいるテーブルの列だけ
+            List<Source> later = sources.subList(index + 1, sources.size());
+            on.add(joined(condition.left(), at + ".left", later) + " = "
+                    + joined(condition.right(), at + ".right", later));
         }
         return source.join() + " JOIN " + named + " ON " + String.join(" AND ", on);
+    }
+
+    private String joined(ColumnRef ref, String path, List<Source> later) {
+        if (ref != null
+                && ref.alias() != null
+                && later.stream().anyMatch(source -> ref.alias().equals(source.alias()))) {
+            error(path + ".column", FieldError.NOT_JOINED_YET);
+            return "";
+        }
+        return column(ref, path);
     }
 
     private ColumnMeta find(ColumnRef ref) {

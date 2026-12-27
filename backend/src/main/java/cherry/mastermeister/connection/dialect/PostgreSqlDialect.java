@@ -18,7 +18,9 @@ package cherry.mastermeister.connection.dialect;
 import cherry.mastermeister.connection.ValueType;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Types;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -109,6 +111,19 @@ public class PostgreSqlDialect implements Dialect {
     @Override
     public SqlSyntax syntax() {
         return new SqlSyntax(false, false, false, true, false, false, false, true);
+    }
+
+    /** 続きの行を取り出すたびに、数え直される。全体は、受け取る側で数える。 */
+    @Override
+    public void limitTime(Connection connection, Duration limit) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("SET LOCAL statement_timeout = " + limit.toMillis());
+        }
+    }
+
+    @Override
+    public boolean attributesCallFunctions() {
+        return true;
     }
 
     /** 英字だけを小文字にする。UTF-8 のデータベースでは、ほかの文字は変わらない。 */

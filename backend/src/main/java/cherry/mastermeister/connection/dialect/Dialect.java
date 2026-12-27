@@ -23,6 +23,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -111,11 +112,28 @@ public interface Dialect {
     /** 引用符で囲まない名前を、対象DB が探すときの名前に直す。 */
     String foldName(String name);
 
+    /** {@code WITH} の名前と同じ名前のテーブルがあるとき、テーブルの方を使うか。標準と違い、H2 はそうする。 */
+    default boolean tablesHideWithNames() {
+        return false;
+    }
+
+    /** {@code 別名.名前} の名前が列に無いとき、関数の呼び出しとして扱うか。PostgreSQL。 */
+    default boolean attributesCallFunctions() {
+        return false;
+    }
+
     /** 書き込みのできないトランザクションを始める。終わりは、呼び出し元が必ず取り消す。 */
     default void beginReadOnly(Connection connection) throws SQLException {
         connection.setReadOnly(true);
         connection.setAutoCommit(false);
     }
+
+    /**
+     * 行を少しずつ受け取る間も、対象DB の側で時間を区切らせる。トランザクションを始めた後に呼ぶ。
+     *
+     * <p>既定では何もしない。H2 は、結果をすべて作ってから返し始める。
+     */
+    default void limitTime(Connection connection, Duration limit) throws SQLException {}
 
     /** 文字の値を SQL に直接書くときの形。利用者が書いた条件（REC-013）だけで使う。 */
     default String stringLiteral(String value) {

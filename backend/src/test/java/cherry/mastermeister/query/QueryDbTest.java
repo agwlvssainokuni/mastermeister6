@@ -157,6 +157,11 @@ abstract class QueryDbTest extends ApiTest {
         assertThat(rows("SELECT [商品名] FROM [商品マスタ]")).isEqualTo(List.of(List.of("りんご")));
         assertThat(rows("SELECT [status] FROM [order_view] WHERE [id] = 2")).isEqualTo(List.of(List.of("DONE")));
 
+        // 同じ名前の、読めない列のあるテーブルではなく、WITH で作ったものが使われる
+        assertThat(rows("WITH [customers] AS (SELECT 1 AS x) SELECT * FROM [customers]"))
+                .isEqualTo(List.of(List.of("1")));
+        assertThat(rows("WITH [no_key] AS (SELECT 1 AS x), t AS (SELECT [no_key].x FROM [no_key]) SELECT t.x FROM t"))
+                .isEqualTo(List.of(List.of("1")));
         assertRejected("SELECT [name] FROM [customers]", "TABLE_PARTIALLY_READABLE");
         assertRejected(
                 "SELECT o.[id] FROM [orders] o WHERE EXISTS (SELECT 1 FROM [hr].[customers])", "TABLE_NOT_AVAILABLE");
@@ -332,6 +337,45 @@ abstract class QueryDbTest extends ApiTest {
         assertThat(target.queryString(active)).isEqualTo("0");
         // 接続は壊れず、続けて使える
         assertThat(rows("SELECT 1 AS x")).isEqualTo(List.of(List.of("1")));
+    }
+
+    /** はじめの行がすぐに返る SQL では、ドライバーの時計は、そこで止まってしまう */
+    @Test
+    void 途中から遅くなる_SQL_も_時間切れで止まる() {
+        // H2 は、結果をすべて作ってから返し始める
+        assumeTrue(type() != DbType.H2);
+        String slow = IntStream.rangeClosed(1, 22)
+                .mapToObj(i -> "[orders] late_marker" + i)
+                .collect(Collectors.joining(", "));
+        String sum = IntStream.rangeClosed(1, 22)
+                .mapToObj(i -> "late_marker" + i + ".[id]")
+                .collect(Collectors.joining(" + "));
+        MvcTestResult first =
+                run("SELECT a.[id] FROM [orders] a, [orders] b, [orders] c, [orders] d, [orders] e, [orders] f"
+                        + " UNION ALL SELECT COUNT(*) FROM " + slow + " WHERE " + sum + " < 0");
+        if (type() == DbType.MARIADB) {
+            // MariaDB は、行の数の上限に届いても、UNION の残りの SELECT を実行し続ける
+            assertThat(first.getResponse().getStatus()).as(body(first)).isEqualTo(504);
+            return;
+        }
+        assertThat(first.getResponse().getStatus()).as(body(first)).isEqualTo(200);
+
+        long started = System.nanoTime();
+        MvcTestResult all =
+                post(path("/queries/executions/" + value(first, "$.executionId") + "/export"), user, Map.of());
+
+        assertThat(all.getResponse().getStatus()).as(body(all)).isEqualTo(504);
+        assertThat(java.time.Duration.ofNanos(System.nanoTime() - started))
+                .isLessThan(java.time.Duration.ofSeconds(15));
+        assertThat(rows("SELECT 1 AS x")).isEqualTo(List.of(List.of("1")));
+    }
+
+    @Test
+    void 長すぎるパラメータは_実行する前に断る() {
+        MvcTestResult result = run("SELECT 1 AS x WHERE :a = 'x'", parameter("a", "STRING", "x".repeat(100_001)));
+
+        assertThat(result).hasStatus(400);
+        assertThat(value(result, "$.fieldErrors[0].reason")).isEqualTo("TOO_LONG");
     }
 
     @Test

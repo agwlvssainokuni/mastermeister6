@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest'
 import type { BuilderTable, QueryModel, Term } from '../../api/types'
 import {
   addTable,
+  aliasProblem,
   aliasFor,
   changeTable,
   EMPTY,
@@ -113,6 +114,18 @@ describe('ビルダーの内容（QRY-020）', () => {
     expect(JSON.stringify(model)).not.toContain('"alias":"c"')
     expect(model.tables[1]!.on[0]!.right).toEqual({ alias: 'x', column: 'code' })
     expect(model.groupBy).toEqual([{ alias: 'x', column: 'name' }])
+  })
+
+  it('空の別名と、大文字と小文字だけが違う別名は断る', () => {
+    const [first, second] = [
+      { id: 1, table: 'orders', alias: 'o', join: null, on: [] },
+      { id: 2, table: 'order_items', alias: 'oi', join: 'INNER' as const, on: [] },
+    ]
+    const both = { ...EMPTY, tables: [first, second] }
+    expect(aliasProblem(both, 2, 'O')).toBe('DUPLICATE')
+    expect(aliasProblem(both, 2, ' ')).toBe('REQUIRED')
+    expect(aliasProblem(both, 2, 'ord')).toBeUndefined()
+    expect(aliasProblem(both, 1, 'o')).toBeUndefined()
   })
 
   it('テーブルを外すか選び直すと、その列を使っていた行も外れる', () => {

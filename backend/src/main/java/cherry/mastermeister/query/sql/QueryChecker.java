@@ -36,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.Expression;
@@ -52,6 +53,7 @@ import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.create.table.ColDataType;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.TableStatement;
 import net.sf.jsqlparser.statement.select.Values;
@@ -78,7 +80,7 @@ public final class QueryChecker {
             AnyComparisonExpression ArrayConstructor ArrayExpression BooleanValue CaseExpression WhenClause
             CastExpression ColDataType CollateExpression DateTimeLiteralExpression DateUnitExpression DoubleValue
             ExtractExpression Function HexValue IntervalExpression IntervalQualifier JdbcNamedParameter LongValue
-            MySQLGroupConcat NotExpression NullValue Parenthesis RangeExpression RowConstructor RowGetExpression
+            MySQLGroupConcat NotExpression NullValue Parenthesis RangeExpression RowConstructor
             SignedExpression StringValue TimeKeyExpression TimezoneExpression TranscodingFunction TrimFunction
             JsonExpression JsonFunction JsonFunctionExpression JsonAggregateFunction JsonKeyValuePair JsonOperator
             Addition BitwiseAnd BitwiseLeftShift BitwiseOr BitwiseRightShift BitwiseXor Concat Division IntegerDivision
@@ -110,14 +112,24 @@ public final class QueryChecker {
     /** {@code FOR} の後ろにあれば、行の排他 */
     private static final Set<String> LOCKS = Set.of("UPDATE", "SHARE", "NO", "KEY", "READ", "BROWSE");
 
+    /** 後ろに文字を書ける、関数の中の語など */
+    private static final Set<String> BEFORE_STRING =
+            Set.of("LEADING", "TRAILING", "BOTH", "FOR", "PLACING", "KEY", "VALUE", "MOD");
+
     private final String sql;
     private final QueryScope scope;
     private final List<Token> tokens;
     private final ParserText parserText;
     private final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<Integer, Replacement> replacements = new HashMap<>();
-    /** 列の名前の並びが後ろに付いた、WITH の名前の字句 */
-    private final Set<Integer> withNames = new HashSet<>();
+    /** {@code WITH} で名前を付けているところの字句 */
+    private final Set<Integer> withNames;
+
+    private int withItems;
+    /** テーブルか {@code WITH} の名前として確かめた、{@code FROM} の後ろの字句 */
+    private final Set<Integer> references = new HashSet<>();
+
+    private final OutputColumns outputs = new OutputColumns(this::resolved);
 
     private final Map<String, TableMeta> aliases = new HashMap<>();
     private final Map<Table, TableMeta> found = new IdentityHashMap<>();
@@ -136,6 +148,7 @@ public final class QueryChecker {
         }
         this.tokens = withoutTerminator(Lexer.tokenize(sql, scope.dialect().syntax()));
         this.parserText = new ParserText(tokens);
+        this.withNames = TokenScan.withNames(tokens);
     }
 
     /** SQL に出てくるパラメータの名前。書きかけの SQL でも分かる範囲で返す。 */
@@ -276,15 +289,35 @@ public final class QueryChecker {
             if (token.word("INTO") || locks || (token.word("LOCK") && next != null && next.word("IN"))) {
                 throw reject(Rejection.NOT_READ_ONLY, token);
             }
-            // regclass 'x' のように、型を前に書いて、名前があるかを調べる形
-            if (token.kind() == Token.Kind.WORD
-                    && token.value().toLowerCase(Locale.ROOT).startsWith("reg")
-                    && next != null
-                    && next.kind() == Token.Kind.STRING
-                    && !Functions.isKeyword(token.value())) {
+            Token before = i == 0 ? null : tokens.get(i - 1);
+            boolean rejected = next != null && next.kind() == Token.Kind.STRING && !beforeString(token)
+                    // (値).名前 と 値[1].名前。PostgreSQL では、関数の呼び出しになる
+                    || token.is(".") && (before == null || !before.name())
+                    || token.word("TABLE") && next != null && next.name();
+            if (rejected) {
                 throw reject(Rejection.UNSUPPORTED, token);
             }
+            if (token.is("::") && next != null && (next.kind() != Token.Kind.WORD || !Functions.isType(next.value()))) {
+                throw reject(Rejection.UNSUPPORTED, next);
+            }
         }
+    }
+
+    /** 文字の前に書いてよいものか。型の名前（{@code regclass 'x'}）や文字コードの指定（{@code _gbk 'x'}）になるものを断る。 */
+    private boolean beforeString(Token token) {
+        return switch (token.kind()) {
+            // 続けて書いた文字のつなぎ方と、2つ目の中の \\ の意味は、DB によって違う
+            case STRING -> false;
+            // MySQL では、列の後ろの文字は別名になる
+            case QUOTED_NAME -> scope.dialect().syntax().doubleQuotedStrings();
+            case WORD ->
+                scope.dialect().syntax().doubleQuotedStrings()
+                        ? !token.value().startsWith("_")
+                        : Functions.isKeyword(token.value())
+                                || Functions.isType(token.value())
+                                || BEFORE_STRING.contains(token.value().toUpperCase(Locale.ROOT));
+            default -> true;
+        };
     }
 
     private Select parse() {
@@ -328,7 +361,25 @@ public final class QueryChecker {
         } catch (StackOverflowError e) {
             throw Rejection.UNSUPPORTED.at(sql, "", -1);
         }
+        if (withItems != withNames.size()) {
+            throw Rejection.UNSUPPORTED.at(sql, "WITH", -1);
+        }
         checkFunctions();
+        TokenScan.unknownTable(tokens, references).ifPresent(index -> {
+            throw reject(Rejection.UNSUPPORTED, tokens.get(index));
+        });
+        if (scope.dialect().attributesCallFunctions()) {
+            checkColumns();
+        }
+        if (scope.dialect().tablesHideWithNames()) {
+            // 同じ名前のテーブルが使われないよう、テーブルに無い名前に変える
+            withNames.forEach(index ->
+                    replacements.put(index, new Replacement(index, index + 1, withName(resolved(tokens.get(index))))));
+        }
+    }
+
+    private String withName(String name) {
+        return scope.dialect().quote("mm with " + name);
     }
 
     // ---- 木をたどる
@@ -356,6 +407,9 @@ public final class QueryChecker {
                 // 確かめることは無い。子だけをたどる
             }
         }
+        if (node instanceof FromItem item) {
+            outputs.add(item);
+        }
         if (node instanceof BinaryExpression || node instanceof Between || node instanceof InExpression) {
             comparison((Expression) node);
         }
@@ -373,18 +427,13 @@ public final class QueryChecker {
         Set<String> visible = new HashSet<>(outer);
         for (WithItem<?> item : items) {
             String name = resolved(item.getAlias().getName());
-            if (item.getWithItemList() != null && !item.getWithItemList().isEmpty()) {
-                int column = indexOf(item.getWithItemList().getFirst());
-                // 名前 ( 列, … ) の、名前の字句
-                if (column >= 2) {
-                    withNames.add(column - 2);
-                }
-            }
+            withItems++;
             Set<String> inside = new HashSet<>(visible);
             if (recursive) {
                 inside.add(name);
             }
             walk(item, inside);
+            outputs.addWith(name, item);
             visible.add(name);
         }
         return visible;
@@ -419,10 +468,20 @@ public final class QueryChecker {
             end += 2;
         }
         Token last = parts.getLast();
+        references.add(first);
         if (parts.size() == 1 && withs.contains(resolved(last))) {
+            if (scope.dialect().tablesHideWithNames()) {
+                String name = resolved(last);
+                String alias =
+                        table.getAlias() == null ? " AS " + scope.dialect().quote(name) : "";
+                replacements.put(first, new Replacement(first, end, withName(name) + alias));
+            }
             return;
         }
-        boolean dual = parts.size() == 1 && last.word("DUAL");
+        // MySQL と MariaDB では、テーブルが無いことを表す語。ほかでは、ただの名前
+        boolean dual = parts.size() == 1
+                && last.word("DUAL")
+                && scope.dialect().syntax().doubleQuotedStrings();
         String schema = parts.size() == 1 ? scope.schema() : resolved(parts.getFirst());
         TableAccess access = parts.size() > 2
                 ? null
@@ -438,6 +497,7 @@ public final class QueryChecker {
         }
         TableMeta meta = access.table();
         found.put(table, meta);
+        outputs.addTable(table, meta);
         // 確かめたテーブルだけが使われるよう、完全な名前にする
         replacements.put(first, new Replacement(first, end, scope.dialect().qualified(meta.schema(), meta.name())));
         tables.add(meta);
@@ -542,6 +602,38 @@ public final class QueryChecker {
             }
             if (!allowed(name)) {
                 throw Rejection.FUNCTION_NOT_ALLOWED.at(sql, name, start);
+            }
+        }
+    }
+
+    /** {@code 別名.名前} の名前が、その別名の列にあることを確かめる。無ければ、許していない関数の呼び出しになりうる。 */
+    private void checkColumns() {
+        for (int i = 0; i < tokens.size(); i++) {
+            int end = TokenScan.chainEnd(tokens, i);
+            if (end == i) {
+                continue;
+            }
+            int start = i;
+            i = end - 1;
+            boolean call = end < tokens.size() && tokens.get(end).is("(");
+            if (end == start + 1 || references.contains(start) || call) {
+                continue;
+            }
+            List<Token> parts = IntStream.iterate(start, k -> k < end, k -> k + 2)
+                    .mapToObj(tokens::get)
+                    .toList();
+            String name = resolved(parts.getLast());
+            boolean known = switch (parts.size()) {
+                case 2 -> outputs.has(resolved(parts.getFirst()), name) || allowed(name);
+                case 3 ->
+                    tables.stream()
+                            .anyMatch(table -> table.schema().equals(resolved(parts.getFirst()))
+                                    && table.name().equals(resolved(parts.get(1)))
+                                    && OutputColumns.of(table).contains(name));
+                default -> false;
+            };
+            if (!known) {
+                throw reject(Rejection.COLUMN_NOT_AVAILABLE, parts, end);
             }
         }
     }

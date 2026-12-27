@@ -80,6 +80,11 @@ public class H2Dialect implements Dialect {
     }
 
     @Override
+    public boolean tablesHideWithNames() {
+        return true;
+    }
+
+    @Override
     public String foldName(String name) {
         return name.toUpperCase(Locale.ENGLISH);
     }

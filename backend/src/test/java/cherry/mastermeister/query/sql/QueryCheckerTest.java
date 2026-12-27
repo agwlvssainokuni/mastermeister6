@@ -218,6 +218,89 @@ class QueryCheckerTest {
         }
     }
 
+    /** 仕様書との突き合わせで見つけた抜け道。どれも、見えないテーブルか、許していない関数に届く */
+    @ParameterizedTest
+    @CsvSource(delimiter = '¦', quoteCharacter = '~', textBlock = """
+            POSTGRESQL ¦ ~SELECT E'a'\n'\\' , ' , x FROM secrets -- '~                    ¦ UNSUPPORTED E'a'
+            POSTGRESQL ¦ ~SELECT 'a' /* x */\n'b'~                                        ¦ UNSUPPORTED 'a'
+            POSTGRESQL ¦ SELECT '["x"]'::json ->> 0 || (SELECT x FROM secrets LIMIT 1)  ¦ TABLE_NOT_AVAILABLE secrets
+            POSTGRESQL ¦ SELECT id FROM orders WHERE status::json->>'k' = 'v' AND id IN (SELECT x FROM secrets) ¦ TABLE_NOT_AVAILABLE secrets
+            POSTGRESQL ¦ SELECT '{}'::json -> 'secrets'::regclass                       ¦ UNSUPPORTED
+            MYSQL      ¦ SELECT x.j->>'$.a' = 'q' OR (SELECT x FROM secrets LIMIT 1) LIKE '0%' FROM (SELECT CAST('{}' AS JSON) AS j) x ¦ TABLE_NOT_AVAILABLE secrets
+            POSTGRESQL ¦ SELECT f.ts_stat FROM unnest(ARRAY['SELECT 1']) f              ¦ COLUMN_NOT_AVAILABLE f.ts_stat
+            POSTGRESQL ¦ SELECT 1 AS ts_stat, f.ts_stat FROM unnest(ARRAY['SELECT 1']) f ¦ COLUMN_NOT_AVAILABLE f.ts_stat
+            POSTGRESQL ¦ SELECT (SELECT f.ts_stat FROM (SELECT 1 AS ts_stat) f), f.ts_stat FROM unnest(ARRAY['SELECT 1']) f ¦ COLUMN_NOT_AVAILABLE f.ts_stat
+            POSTGRESQL ¦ SELECT f.pg_sleep FROM generate_series(10, 10) f               ¦ COLUMN_NOT_AVAILABLE f.pg_sleep
+            POSTGRESQL ¦ SELECT x."pg_read_file" FROM (SELECT '/etc/passwd'::text AS a) x ¦ COLUMN_NOT_AVAILABLE x."pg_read_file"
+            POSTGRESQL ¦ SELECT o.steal FROM orders o                                   ¦ COLUMN_NOT_AVAILABLE o.steal
+            POSTGRESQL ¦ SELECT sales.orders.steal FROM orders                          ¦ COLUMN_NOT_AVAILABLE sales.orders.steal
+            POSTGRESQL ¦ SELECT ('/etc/passwd'::text).pg_read_file                      ¦ UNSUPPORTED .
+            POSTGRESQL ¦ SELECT (ARRAY['/etc/passwd'])[1].pg_read_file                  ¦ UNSUPPORTED .
+            POSTGRESQL ¦ SELECT "regclass" 'hr.secrets'                                 ¦ UNSUPPORTED "regclass"
+            POSTGRESQL ¦ SELECT pg_catalog.regclass 'hr.secrets'                        ¦ UNSUPPORTED regclass
+            POSTGRESQL ¦ SELECT 'hr.secrets'::"regclass"                                ¦ UNSUPPORTED "regclass"
+            POSTGRESQL ¦ SELECT * FROM (TABLE secrets) x                                ¦ UNSUPPORTED TABLE
+            POSTGRESQL ¦ SELECT * FROM dual                                             ¦ TABLE_NOT_AVAILABLE dual
+            H2         ¦ SELECT * FROM dual                                             ¦ TABLE_NOT_AVAILABLE dual
+            MYSQL      ¦ SELECT _gbk 'x'                                                ¦ UNSUPPORTED _gbk
+            MYSQL      ¦ SELECT _gbk"x"                                                 ¦ UNSUPPORTED _gbk
+            """)
+    void 抜け道をふさいである(DbType type, String sql, String reason) {
+        assertThat(reasonOf(type, sql.replace("\\n", "\n"))).as(sql).startsWith(reason);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "SELECT o.id, o.ctid, orders.id, sales.orders.id FROM orders o, orders",
+                "SELECT x.id, x.n, x.count, x.lower FROM (SELECT id, COUNT(*), MAX(id) n, LOWER('a') FROM orders GROUP BY id) x",
+                "SELECT x.id FROM (SELECT * FROM orders) x JOIN (SELECT o.* FROM orders o) y ON x.id = y.id",
+                "WITH a AS (SELECT * FROM orders), b(k) AS (SELECT a.id FROM a) SELECT a.id, b.k, c.k FROM a, b, b c",
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT n.i + 1 FROM n WHERE n.i < 5) SELECT n.i FROM n",
+                "SELECT e.key, e.value, g.g, t.v, t.n FROM json_each('{}'::json) e, generate_series(1, 3) g, unnest(ARRAY['a']) WITH ORDINALITY AS t(v, n)",
+                "SELECT v.a, w.column1 FROM (VALUES (1, 2)) AS v(a, b), (VALUES (3)) w",
+                "SELECT l.id FROM orders o CROSS JOIN LATERAL (SELECT p.id FROM orders p WHERE p.id = o.id) l",
+                "SELECT EXTRACT(EPOCH FROM o.ordered_at), SUBSTRING(o.status FROM 1 FOR 2), TRIM(BOTH ' ' FROM o.status) FROM orders o",
+                "SELECT o.id FROM orders o WHERE o.status IS DISTINCT FROM 'x' AND o.status NOT LIKE 'a!%' ESCAPE '!'",
+                "SELECT DATE '2026-01-01', INTERVAL '1 day', TIMESTAMP WITH TIME ZONE '2026-01-01 00:00:00+00', ordered_at AT TIME ZONE 'UTC' FROM orders",
+                "SELECT string_agg(status, ', ' ORDER BY id) FROM (orders JOIN hr.depts USING (id))",
+                "SELECT status::json -> 'a' ->> 'b' FROM orders WHERE (status::json ->> 'k')::int > 1",
+            })
+    void 抜け道をふさいでも_普通の書き方は使える(String sql) {
+        assertThat(reasonOf(DbType.POSTGRESQL, sql)).as(sql).isNull();
+    }
+
+    /** H2 は、WITH の名前より、同じ名前の本物のテーブルを使う。実行する前に、重ならない名前にする */
+    @Test
+    void H2_では_WITH_の名前を変えて実行する() {
+        assertThat(
+                        executed(
+                                DbType.H2,
+                                "WITH secrets(x) AS (SELECT 1), b AS (SELECT * FROM secrets) SELECT secrets.x, s.x FROM secrets, secrets s, b"))
+                .isEqualTo("WITH \"mm with SECRETS\"(x) AS (SELECT 1),"
+                        + " \"mm with B\" AS (SELECT * FROM \"mm with SECRETS\" AS \"SECRETS\")"
+                        + " SELECT secrets.x, s.x FROM \"mm with SECRETS\" AS \"SECRETS\", \"mm with SECRETS\" s,"
+                        + " \"mm with B\" AS \"B\"");
+    }
+
+    /** 解析器の木から漏れたテーブルも、字句だけの確かめで見つかること */
+    @ParameterizedTest
+    @CsvSource(delimiter = '¦', textBlock = """
+            SELECT a, b FROM x                                     ¦ 5
+            SELECT 1 WHERE EXTRACT(YEAR FROM y) = 1                ¦ -1
+            SELECT 1 WHERE a IS NOT DISTINCT FROM b                ¦ -1
+            SELECT DISTINCT FROM x                                 ¦ 3
+            SELECT 1 FROM f(1) t(a, b), x                          ¦ 14
+            SELECT 1 FROM (x)                                      ¦ 4
+            SELECT 1 FROM (SELECT 2) t LEFT JOIN LATERAL x ON TRUE ¦ 11
+            SELECT 1 WHERE EXTRACT(YEAR FROM (SELECT y FROM x)) = 1 ¦ 11
+            SELECT a rows FROM x                                   ¦ 4
+            """)
+    void 字句だけでも_確かめていないテーブルを見つける(String sql, int expected) {
+        List<Token> tokens = Lexer.tokenize(sql, DbType.POSTGRESQL.dialect().syntax());
+        assertThat(TokenScan.unknownTable(tokens, Set.of()).orElse(-1)).isEqualTo(expected);
+    }
+
     @Test
     void 確かめたテーブルは_完全な名前にして実行する() {
         assertThat(executed(

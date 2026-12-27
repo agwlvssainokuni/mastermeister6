@@ -81,10 +81,16 @@ final class SqlTree {
                 open(key, consumer);
                 open(item, consumer);
             });
+        } else if (value instanceof Map.Entry<?, ?> entry) {
+            open(entry.getKey(), consumer);
+            open(entry.getValue(), consumer);
         } else if (value instanceof Object[] items) {
             for (Object item : items) {
                 open(item, consumer);
             }
+        } else if (!(value instanceof CharSequence || value instanceof Number || value instanceof Boolean)) {
+            // 知らない入れ物。中身を見落とさないよう、呼び出し元に断らせる
+            consumer.accept(value);
         }
     }
 }

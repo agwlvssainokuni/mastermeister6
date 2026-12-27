@@ -30,6 +30,8 @@ public enum Rejection {
     TABLE_NOT_AVAILABLE,
     TABLE_PARTIALLY_READABLE,
     FUNCTION_NOT_ALLOWED,
+    /** 列が無い。PostgreSQL では、列の無い名前が関数の呼び出しになるため、実行する前に断る */
+    COLUMN_NOT_AVAILABLE,
     UNSUPPORTED,
     /** 実行はできるが、ビルダーでは表せない（QRY-022） */
     NOT_BUILDABLE;

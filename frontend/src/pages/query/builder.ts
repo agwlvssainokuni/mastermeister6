@@ -204,6 +204,13 @@ function mapRefs(builder: Builder, map: MapRef): Builder {
   }
 }
 
+/** その別名にできない理由。別名は列の指し先に使うため、空や重なりのまま組み立てには入れない */
+export function aliasProblem(builder: Builder, id: number, alias: string): 'REQUIRED' | 'DUPLICATE' | undefined {
+  if (alias.trim() === '') return 'REQUIRED'
+  const taken = builder.tables.some((source) => source.id !== id && source.alias.toLowerCase() === alias.toLowerCase())
+  return taken ? 'DUPLICATE' : undefined
+}
+
 /** 別名を変え、その別名を使っているところもすべて直す。 */
 export function renameAlias(builder: Builder, id: number, alias: string): Builder {
   const before = builder.tables.find((source) => source.id === id)?.alias

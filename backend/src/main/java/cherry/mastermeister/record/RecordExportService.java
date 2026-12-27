@@ -23,6 +23,7 @@ import cherry.mastermeister.common.csv.CsvWriter;
 import cherry.mastermeister.common.csv.Spool;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
+import cherry.mastermeister.connection.Deadline;
 import cherry.mastermeister.connection.TargetDatabases;
 import cherry.mastermeister.connection.TargetErrors;
 import cherry.mastermeister.connection.ValueType;
@@ -98,6 +99,7 @@ class RecordExportService {
         String order = query.orderByClause(dialect, target.table());
         try {
             return databases.runInTransaction(target.connection(), RecordExportService::begin, connection -> {
+                dialect.limitTime(connection, properties.target().statementTimeout());
                 long count = count(connection, dialect, from);
                 int max = properties.csv().maxExportRows();
                 if (count > max) {
@@ -156,8 +158,10 @@ class RecordExportService {
         try (PreparedStatement statement =
                 sql.prepare(connection, dialect, properties.target().statementTimeout())) {
             statement.setFetchSize(dialect.streamingFetchSize());
+            Deadline deadline = Deadline.after(properties.target().statementTimeout());
             try (ResultSet rs = statement.executeQuery()) {
                 while (rs.next()) {
+                    deadline.check();
                     List<String> values = new ArrayList<>(columns.size());
                     for (int i = 0; i < columns.size(); i++) {
                         ValueType type = columns.get(i).meta().valueType();
