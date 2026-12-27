@@ -89,6 +89,10 @@
   white-space: nowrap;
 }
 
+.permissions-tree td:has(> .permissions-effective) {
+  padding-block: var(--space-1);
+}
+
 .permissions-effective {
   display: block;
   font-size: var(--font-size-sm);

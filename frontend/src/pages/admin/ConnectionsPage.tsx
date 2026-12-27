@@ -198,7 +198,7 @@ function ConnectionTable(props: ConnectionTableProps) {
             <td className="mono">
               {connection.host}:{connection.port}/{connection.database}
             </td>
-            <td>
+            <td className="list-table-date">
               {connection.importedAt ? (
                 dateTime(connection.importedAt)
               ) : (

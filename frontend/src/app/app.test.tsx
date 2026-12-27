@@ -453,22 +453,93 @@ it('参照先から検索して選ぶと、いっしょに入る列にも値が�
   ])
 }, 60_000)
 
-it('接続を切り替えると、同じ種類の画面へ移る（UI-002）', async () => {
+const CONNECTIONS = [
+  { id: 7, name: '販売管理' },
+  { id: 8, name: '在庫管理' },
+]
+const twoConnections: Handler = ({ path }) =>
+  path === '/api/connections' ? { status: 200, body: CONNECTIONS } : undefined
+
+it('未反映の変更があると、接続を切り替える前に確かめ、やめると元のまま（UI-002）', async () => {
+  const user = userEvent.setup()
+  await open(URL_ORDERS, signedIn(false, twoConnections))
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(within(table).getAllByRole('button', { name: '削除' })[0]!)
+  await user.click(screen.getByRole('button', { name: /販売管理/ }))
+  await user.click(screen.getByRole('menuitem', { name: '在庫管理' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'とどまる' }))
+
+  expect(window.location.pathname).toBe('/c/7/data/table')
+  expect(screen.getByText('未反映: 追加 0・変更 0・削除 1')).toBeInstanceOf(HTMLElement)
+}, 60_000)
+
+it('変えたまま別のテーブルを開こうとすると確かめ、捨てずには移れない（REC-020）', async () => {
   const user = userEvent.setup()
   await open(
-    '/c/7/history',
+    '/c/7/data/table?schema=sales&table=customers',
     signedIn(false, ({ path }) =>
-      path === '/api/connections'
+      path === '/api/connections/7/tables'
         ? {
             status: 200,
-            body: [
-              { id: 7, name: '販売管理' },
-              { id: 8, name: '在庫管理' },
-            ],
+            body: [{ schema: 'sales', name: 'orders', label: null, remarks: null, view: false, operations: [] }],
           }
         : undefined,
     ),
   )
+  await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(screen.getByRole('link', { name: 'テーブルの一覧' }))
+  await user.click(await screen.findByRole('link', { name: 'orders' }))
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(within(table).getAllByRole('button', { name: '削除' })[0]!)
+
+  // 「戻る」で、前に見ていた別のテーブルへ
+  window.history.go(-2)
+  const dialog = await screen.findByRole('alertdialog')
+  await user.click(within(dialog).getByRole('button', { name: 'とどまる' }))
+  await vi.waitFor(() => expect(window.location.search).toContain('table=orders'))
+  expect(screen.getByText('未反映: 追加 0・変更 0・削除 1')).toBeInstanceOf(HTMLElement)
+}, 60_000)
+
+it('見る権限だけのテーブルでは、足す・消す・直すができず、理由が分かる（UI-005）', async () => {
+  const definition: TableDefinition = {
+    ...DEFINITION,
+    createRestriction: 'NO_PERMISSION',
+    deleteRestriction: 'NO_PERMISSION',
+    columns: DEFINITION.columns.map((entry) => ({ ...entry, updateRestriction: 'NO_PERMISSION' as const })),
+  }
+  await open(
+    URL_ORDERS,
+    signedIn(false, ({ path }) =>
+      path.endsWith('/tables/definition') ? { status: 200, body: definition } : undefined,
+    ),
+  )
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '行を追加' }).disabled).toBe(true)
+  for (const button of within(table).getAllByRole<HTMLButtonElement>('button', { name: '削除' })) {
+    expect(button.disabled).toBe(true)
+    expect(button.title).toBe('権限が無いため')
+  }
+  expect(within(table).queryAllByRole('button', { name: /を編集/ })).toEqual([])
+  expect(screen.getByText(/行は追加できません.*権限が無いため|権限が無いため.*追加/)).toBeInstanceOf(HTMLElement)
+})
+
+it('英語の画面では、カスタマイズ定義の英語の表示名を出す（REC-052）', async () => {
+  await open(URL_ORDERS, (request) =>
+    request.path === '/api/auth/session/refresh'
+      ? { status: 200, body: { accessToken: 'token', user: { ...USER, language: 'en' } } }
+      : server(request),
+  )
+  const table = await screen.findByRole('table', { name: /orders/ })
+
+  expect(within(table).getByRole('columnheader', { name: /Status/ })).toBeInstanceOf(HTMLElement)
+  expect(within(table).getByText('New')).toBeInstanceOf(HTMLElement)
+  expect(within(table).queryByText('新規')).toBeNull()
+})
+
+it('接続を切り替えると、同じ種類の画面へ移る（UI-002）', async () => {
+  const user = userEvent.setup()
+  await open('/c/7/history', signedIn(false, twoConnections))
   await user.click(await screen.findByRole('button', { name: /販売管理/ }))
   await user.click(screen.getByRole('menuitem', { name: '在庫管理' }))
   await vi.waitFor(() => expect(window.location.pathname).toBe('/c/8/history'))

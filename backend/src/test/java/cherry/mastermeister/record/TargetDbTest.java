@@ -210,9 +210,15 @@ abstract class TargetDbTest extends ApiTest {
     void 権限のある接続と_テーブルと_列だけが見える() {
         importSchema();
         assertThat(body(get("/api/connections", user))).isEqualTo("[]");
-        assertThat(post("/api/connections/" + connectionId + "/tables", user, null))
-                .hasStatus(404);
-        assertThat(post("/api/connections/999999/tables", user, null)).hasStatus(404);
+        MvcTestResult hidden = post("/api/connections/" + connectionId + "/tables", user, null);
+        MvcTestResult missing = post("/api/connections/999999/tables", user, null);
+        assertThat(hidden).hasStatus(404);
+        assertThat(missing).hasStatus(404);
+        // 応答からは、権限が無いのか、存在しないのかが分からない
+        String traceId = "\"traceId\":\"[0-9a-f]+\"";
+        assertThat(body(hidden).replaceFirst(traceId, ""))
+                .isEqualTo(body(missing).replaceFirst(traceId, ""));
+        assertThat(get("/api/connections/" + connectionId + "/schemas", user)).hasStatus(404);
 
         grant("PRIMARY", "READ", "sales", "customers");
         grant("PRIMARY", "NONE", "sales", "customers", "phone");

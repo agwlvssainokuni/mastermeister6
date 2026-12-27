@@ -119,7 +119,7 @@ test('招待した人が登録し、設定を変え、止められると使え�
   await other.close()
 })
 
-test('パスワードを忘れても、メールのリンクから決め直せる', async ({ page }) => {
+test('パスワードを忘れても、メールのリンクから決め直せる', async ({ page, browser }) => {
   await page.goto('/')
   await login(page)
   await page.getByRole('link', { name: '招待', exact: true }).click()
@@ -137,6 +137,13 @@ test('パスワードを忘れても、メールのリンクから決め直せ�
   await page.getByRole('button', { name: '登録する' }).click()
   await expect(page.getByText('登録が終わりました。')).toBeVisible()
 
+  // 別の端末では、ログインしたままにしておく
+  const before = await browser.newContext()
+  const other = await before.newPage()
+  await other.goto('/login')
+  await login(other, { email: 'saburo@example.com', password: PASSWORD })
+  await expect(other.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+
   await page.getByRole('link', { name: 'パスワードを忘れたとき' }).click()
   // URL は描き直しより先に変わるため、新しい画面の見出しを待つ
   await expect(page.getByRole('heading', { name: 'パスワードの再設定' })).toBeVisible()
@@ -151,6 +158,10 @@ test('パスワードを忘れても、メールのリンクから決め直せ�
   await page.getByLabel('パスワードの確認').fill('a brand new passphrase')
   await page.getByRole('button', { name: 'パスワードを変える' }).click()
   await expect(page.getByText('新しいパスワードでログインしてください。')).toBeVisible()
+  await other.getByRole('button', { name: '三郎 のメニュー' }).click()
+  await other.getByRole('menuitem', { name: 'ダークテーマにする' }).click()
+  await expect(other).toHaveURL(/\/login/)
+  await before.close()
   await login(page, { email: 'saburo@example.com', password: 'a brand new passphrase' })
   await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
 
@@ -158,4 +169,20 @@ test('パスワードを忘れても、メールのリンクから決め直せ�
   await page.goto('about:blank')
   await page.goto(reset)
   await expect(page.getByText('このリンクは使えません')).toBeVisible()
+})
+
+test('2つのタブで同時に開き直しても、どちらもログインしたまま（AUT-013）', async ({ page, context }) => {
+  await page.goto('/')
+  await login(page)
+  await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  const second = await context.newPage()
+  await second.goto('/')
+  for (let i = 0; i < 5; i++) {
+    // oxlint-disable-next-line no-await-in-loop
+    await Promise.all([page.reload(), second.reload()])
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(second.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  }
 })

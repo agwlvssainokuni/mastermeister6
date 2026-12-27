@@ -112,12 +112,10 @@ function Row({ row, saving, ...props }: PermissionTreeProps & { row: PermissionR
           ]}
           onChange={(next) => change(field, next)}
         />
-        {/* 設定した値と同じになるときは出さない */}
-        {value === null && effective && (
+        {/* 未設定でも許可になることだけを知らせる。何も出ていなければ不許可 */}
+        {value === null && effective?.value === 'ALLOW' && (
           <span className="muted permissions-effective" title={sourceText(row, effective, t)}>
-            {t('permissions.effectiveOf', {
-              value: t(effective.value === 'ALLOW' ? 'permissions.allow' : 'permissions.deny'),
-            })}
+            {t('permissions.effectiveOf', { value: t('permissions.allow') })}
           </span>
         )}
       </>

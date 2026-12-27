@@ -190,6 +190,8 @@ fun Test.common() {
     systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
     // UTC で動く CI でも、タイムゾーンの取り違えに気づけるようにする
     systemProperty("user.timezone", "Asia/Tokyo")
+    // クエリの検査を、件数を増やして確かめるとき（QueryOracleTest）。例 -Dmm.oracle.count=100000
+    systemProperties(providers.systemPropertiesPrefixedBy("mm.oracle.").get())
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }

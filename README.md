@@ -2,7 +2,7 @@
 
 RDB のマスタデータを、ブラウザから見て、探して、直すための Web アプリです。対象の DB は MySQL・MariaDB・PostgreSQL・H2 です。利用者とグループごとに、どのテーブルのどの列を見られるか、変えられるかを決められます。
 
-開発の途中です。今できることと、これから作るものは `docs/worklog/plan.md` に、仕様は `docs/spec/` にあります。
+仕様は `docs/spec/` に、開発の計画と記録は `docs/worklog/` にあります。設定の一覧は `docs/spec/01-platform.md` の PLT-011 です。
 
 ## 動かす
 

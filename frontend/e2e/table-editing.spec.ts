@@ -107,6 +107,7 @@ test('絞り込み、まとめて編集し、誤りと同時編集を直して�
   await grid(page).getByLabel('started_at', { exact: true }).fill('2027-01-31T08:00:00')
   await page.keyboard.press('Enter')
   await expect(row(page, '作業2')).toContainText('2027-01-31 08:00:00')
+  await editCell(page, '作業2', 'ticket', '0B0C0D0E-0000-4000-8000-0000000000FF')
   // 行を足す・消す
   await row(page, '作業3').getByRole('button', { name: '削除' }).click()
   await page.getByRole('button', { name: '行を追加' }).click()
@@ -197,6 +198,26 @@ test('絞り込み、まとめて編集し、誤りと同時編集を直して�
   await leave.getByRole('button', { name: '捨てて移る' }).click()
   await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('編集できない表では、足すことも消すこともできず、理由が分かる', async ({ page, request }) => {
+  const connection = await createConnection(request, '見るだけの確かめ')
+  await grantAll(request, connection)
+  await page.goto(`/c/${connection}/data/table?schema=sales&table=memos`)
+  await login(page)
+  await expect(page.getByText('行は削除できません（主キーが無いため）。')).toBeVisible()
+  const memos = page.getByRole('table', { name: 'memos の行' })
+  await expect(memos.getByText('主キーの無い表')).toBeVisible()
+  await expect(memos.getByRole('button', { name: '削除' })).toHaveCount(0)
+  await expect(memos.getByRole('button', { name: /を編集/ })).toHaveCount(0)
+  // 主キーが無くても、行を足すことはできる
+  await expect(page.getByRole('button', { name: '行を追加' })).toBeEnabled()
+
+  await page.goto(`/c/${connection}/data/table?schema=sales&table=open_tasks`)
+  await expect(page.getByText('ビューのため').first()).toBeVisible()
+  await expect(page.getByRole('button', { name: '行を追加' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /を編集/ })).toHaveCount(0)
+  await expectAccessible(page)
 })
 
 /** 押したい所に当たるまで Tab を押す。マウスを使わずに届くことも確かめる */

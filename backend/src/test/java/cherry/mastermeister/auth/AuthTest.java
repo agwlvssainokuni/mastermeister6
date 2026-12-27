@@ -106,6 +106,16 @@ class AuthTest extends ApiTest {
     }
 
     @Test
+    void いない人として何度間違えても_だれもロックされない() {
+        createUser(EMAIL, false);
+        for (int i = 0; i < 10; i++) {
+            assertThat(login("nobody@example.com", PASSWORD)).hasStatus(401);
+        }
+        assertThat(audits()).hasSize(10).containsOnly("LOGIN:FAILURE:UNKNOWN_USER");
+        assertThat(login(EMAIL, PASSWORD)).hasStatusOk();
+    }
+
+    @Test
     void 五回続けて間違えるとロックし_15分で解ける() {
         Long userId = createUser(EMAIL, false).getId();
 

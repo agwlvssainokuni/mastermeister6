@@ -142,14 +142,12 @@ export function BuilderPanel({ builder, catalog, error, timeZone, onChange }: Bu
                   onChange={(table) => onChange(changeTable(builder, catalog, source.id, table))}
                 />
               </Cell>
-              <Cell size="alias">
-                <AliasField
-                  key={source.alias}
-                  builder={builder}
-                  source={source}
-                  onChange={(alias) => onChange(renameAlias(builder, source.id, alias))}
-                />
-              </Cell>
+              <AliasField
+                key={source.alias}
+                builder={builder}
+                source={source}
+                onChange={(alias) => onChange(renameAlias(builder, source.id, alias))}
+              />
               {source.join !== null && (
                 <OnFields
                   source={source}
@@ -332,17 +330,19 @@ function AliasField(props: { builder: Builder; source: Keyed<QuerySource>; onCha
   }
   return (
     <>
-      <TextInput
-        aria-label={t('query.alias')}
-        aria-invalid={problem !== undefined}
-        value={text}
-        onChange={setText}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') commit()
-        }}
-      />
-      {problem && <span className="query-item-problem">{reasonText(problem, t)}</span>}
+      <Cell size="alias">
+        <TextInput
+          aria-label={t('query.alias')}
+          aria-invalid={problem !== undefined}
+          value={text}
+          onChange={setText}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') commit()
+          }}
+        />
+      </Cell>
+      {problem && <span className="query-item-problem query-alias-problem">{reasonText(problem, t)}</span>}
     </>
   )
 }

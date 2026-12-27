@@ -581,7 +581,15 @@ abstract class QueryDbTest extends ApiTest {
         MvcTestResult created = save(user, "状態ごとの件数", "PUBLIC", "SELECT COUNT(*) FROM [orders] WHERE [status] = :s");
         assertThat(created).as(body(created)).hasStatus(201);
         Object id = value(created, "$.id");
-        assertThat(save(user, "自分用", "PRIVATE", "SELECT 1")).hasStatus(201);
+        MvcTestResult mine = save(user, "自分用", "PRIVATE", "SELECT 1");
+        assertThat(mine).hasStatus(201);
+        // ほかの人には、番号を指定しても、見ることも実行することもできない
+        assertThat(get(path("/saved-queries/" + value(mine, "$.id")), other)).hasStatus(404);
+        assertThat(post(
+                        path("/queries/run"),
+                        other,
+                        Map.of("savedQueryId", value(mine, "$.id"), "schema", "sales", "parameters", List.of())))
+                .hasStatus(404);
         MvcTestResult warned = save(user, "顧客", "PRIVATE", "SELECT * FROM [customers] WHERE [name] = :n");
         assertThat(warned).hasStatus(201);
         assertThat(value(warned, "$.warning.reason")).isEqualTo("TABLE_PARTIALLY_READABLE");

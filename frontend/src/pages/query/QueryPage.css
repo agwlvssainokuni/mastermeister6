@@ -65,6 +65,11 @@
   font-size: var(--font-size-sm);
 }
 
+/* 欄の並びをずらさないよう、行の最後に出す */
+.query-alias-problem {
+  order: 1;
+}
+
 /* 欄の幅は役割ごとに決める */
 .query-cell {
   flex: 1 1 130px;

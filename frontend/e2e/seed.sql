@@ -45,6 +45,7 @@ CREATE TABLE "sales"."tasks" (
     "started_at" TIMESTAMP WITH TIME ZONE,
     "body" VARCHAR(2000),
     "owner_code" VARCHAR(10) REFERENCES "sales"."customers" ("code"),
+    "ticket" UUID,
     CONSTRAINT "uq_tasks_title" UNIQUE ("title"),
     CONSTRAINT "ck_tasks_points" CHECK ("points" >= 0)
 );
@@ -63,3 +64,7 @@ CREATE TABLE "sales"."visits" (
 );
 INSERT INTO "sales"."visits" ("title", "visited_on", "minutes", "customer_code")
 SELECT '訪問' || X, DATEADD(DAY, X, DATE '2026-12-01'), X, 'C001' FROM SYSTEM_RANGE(1, 60);
+-- 編集のできない表
+CREATE TABLE "sales"."memos" ("written_on" DATE, "body" VARCHAR(100));
+INSERT INTO "sales"."memos" VALUES (DATE '2026-12-27', '主キーの無い表');
+CREATE VIEW "sales"."open_tasks" AS SELECT "id", "title" FROM "sales"."tasks" WHERE NOT "done";

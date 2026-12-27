@@ -188,6 +188,35 @@ class PermissionYamlApiTest extends ApiTest {
     }
 
     @Test
+    void 途中で失敗したら_元の権限のまま() {
+        load(YAML);
+        String next = """
+                version: 1
+                users:
+                  - email: taro@example.com
+                    permissions:
+                      - {schema: sales, primary: UPDATE}
+                      - {schema: sales, table: orders, primary: NONE}
+                """;
+        Object revision = value(preview(next), "$.revision");
+        // 内部DB が、2つ目の権限だけを断るようにする
+        jdbc.execute(
+                "ALTER TABLE permissions ADD CONSTRAINT ck_test CHECK (table_name <> 'orders' OR primary_level <> 'NONE')");
+        try {
+            assertThat(replace(next, revision)).hasStatus(500);
+        } finally {
+            jdbc.execute("ALTER TABLE permissions DROP CONSTRAINT ck_test");
+        }
+
+        assertThat(count()).isEqualTo(4);
+        assertThat(jdbc.queryForList(
+                        "SELECT DISTINCT primary_level FROM permissions WHERE table_name = ''", String.class))
+                .containsExactly("READ");
+        assertThat(audits().stream().filter("PERMISSIONS_IMPORTED:SUCCESS"::equals))
+                .hasSize(1);
+    }
+
+    @Test
     void 無い名前は警告にし_対象なしとして見え_消せる() {
         String yaml = """
                 version: 1

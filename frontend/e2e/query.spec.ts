@@ -85,6 +85,10 @@ test('ビルダーで組み立てて実行し、SQL を直し、保存して、�
   await page.getByRole('button', { name: 'ビルダーで開く' }).click()
   await expect(page.getByText('「OR」のところが、ビルダーでは表せない書き方です。')).toBeVisible()
   await expect(editor).toHaveValue(/OR "o"."note" = :note/)
+  // ビルダーの前の内容は、そのまま残る
+  await tab(page, 'ビルダー').click()
+  await expect(page.locator('pre')).toHaveText(built)
+  await tab(page, 'SQL').click()
   await editor.fill(`${built}\nORDER BY "件数" DESC LIMIT 1`)
   await page.getByRole('button', { name: 'ビルダーで開く' }).click()
   await expect(tab(page, '並び (1)')).toBeVisible()

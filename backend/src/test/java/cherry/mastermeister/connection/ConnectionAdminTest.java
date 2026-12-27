@@ -22,6 +22,8 @@ import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.support.ApiTest;
 import cherry.mastermeister.support.TargetDatabase;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.sql.DriverManager;
 import java.time.Duration;
 import java.util.Arrays;
@@ -32,6 +34,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,6 +148,33 @@ class ConnectionAdminTest extends ApiTest {
         assertThatThrownBy(() -> cipher(two).decrypt(stored))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("CREDENTIAL_UNREADABLE");
+    }
+
+    @Test
+    void 取り込んでいる途中の接続と_無効な接続は_取り込めない() throws Exception {
+        // つないでも何も答えない、対象DB の代わり
+        try (ServerSocket silent = new ServerSocket(0);
+                ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            String path = "/api/admin/connections/"
+                    + value(
+                            post(
+                                    "/api/admin/connections",
+                                    admin,
+                                    settings(Map.of("host", "localhost", "port", silent.getLocalPort()))),
+                            "$.id");
+            Future<Integer> first = executor.submit(
+                    () -> post(path + "/import", admin, null).getResponse().getStatus());
+            Socket accepted = silent.accept();
+
+            MvcTestResult second = post(path + "/import", admin, null);
+            assertThat(second).hasStatus(409);
+            assertThat(value(second, "$.reason")).isEqualTo("IMPORT_RUNNING");
+
+            accepted.close();
+            assertThat(first.get()).isEqualTo(503);
+            assertThat(post(path + "/deactivate", admin, null)).hasStatus2xxSuccessful();
+            assertThat(value(post(path + "/import", admin, null), "$.reason")).isEqualTo("INACTIVE");
+        }
     }
 
     /** 名前の書き間違いや、ドライバーの版を上げたときの改名に気づくため */

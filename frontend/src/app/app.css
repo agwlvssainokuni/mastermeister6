@@ -248,6 +248,11 @@ body {
   white-space: nowrap;
 }
 
+.list-table .list-table-date {
+  /* 狭いときは、日付の途中でなく、日付と時刻の間で折り返す */
+  min-width: 104px;
+}
+
 .list-table-actions {
   display: flex;
   align-items: center;
