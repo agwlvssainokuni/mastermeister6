@@ -61,7 +61,7 @@ public class ProblemFactory {
                                 code.messageKey(reason.toLowerCase(Locale.ROOT) + ".detail"), null, detail, locale)
                         : detail);
         body.put("code", code.name());
-        traceIds.current().ifPresent(id -> body.put("traceId", id));
+        traceIds.of(request).ifPresent(id -> body.put("traceId", id));
         if (!fieldErrors.isEmpty()) {
             body.put("fieldErrors", fieldErrors);
         }

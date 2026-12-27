@@ -206,6 +206,26 @@ body {
   background: var(--color-surface-hover);
 }
 
+/* 操作の列は、横にスクロールしても見えるようにする（UI-005） */
+.list-table th[aria-label]:last-child,
+.list-table td:last-child:has(> .list-table-actions) {
+  position: sticky;
+  right: 0;
+}
+
+.list-table td:last-child:has(> .list-table-actions) {
+  background: var(--color-bg);
+}
+
+[role='dialog'] .list-table td:last-child:has(> .list-table-actions) {
+  background: var(--color-surface);
+}
+
+.list-table tbody tr:hover > td:last-child:has(> .list-table-actions),
+[role='dialog'] .list-table tbody tr:hover > td:last-child:has(> .list-table-actions) {
+  background: var(--color-surface-hover);
+}
+
 .structure-section {
   display: flex;
   flex-direction: column;

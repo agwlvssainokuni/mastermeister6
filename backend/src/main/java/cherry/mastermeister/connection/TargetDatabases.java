@@ -30,6 +30,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 対象DB への接続のプール（CON-004）。接続ごとに、初めて使うときに作る。 */
 @Component
@@ -173,8 +175,21 @@ public class TargetDatabases {
         return config;
     }
 
-    /** 設定を変えた・無効にしたときに、プールを閉じる。 */
-    void close(Long id) {
+    /**
+     * 設定を変えた・無効にしたときに、プールを閉じる。
+     *
+     * <p>確定の後に閉じる。先に閉じると、その間に来た要求が、変わる前の設定でプールを作り直してしまう。
+     */
+    void closeAfterCommit(Long id) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                close(id);
+            }
+        });
+    }
+
+    private void close(Long id) {
         HikariDataSource pool = pools.remove(id);
         if (pool != null) {
             pool.close();

@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { expect, test, type Page } from '@playwright/test'
-import { createConnection, expectAccessible, grantAll, login, resetPreferences, watchErrors } from './helpers'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { ADMIN, createConnection, expectAccessible, grantAll, login, resetPreferences, watchErrors } from './helpers'
 
 test.beforeEach(({ request }) => resetPreferences(request))
 
@@ -196,5 +196,42 @@ test('絞り込み、まとめて編集し、誤りと同時編集を直して�
   await page.getByRole('link', { name: 'ホーム' }).click()
   await leave.getByRole('button', { name: '捨てて移る' }).click()
   await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+/** 押したい所に当たるまで Tab を押す。マウスを使わずに届くことも確かめる */
+async function tabTo(page: Page, target: Locator) {
+  await expect(target).toBeVisible()
+  for (let i = 0; i < 100; i++) {
+    // oxlint-disable-next-line no-await-in-loop
+    if (await target.evaluate((element) => element === document.activeElement)) return
+    // oxlint-disable-next-line no-await-in-loop
+    await page.keyboard.press('Tab')
+  }
+  throw new Error(`Tab で届かない: ${target}`)
+}
+
+test('キーボードだけで、ログインして、セルを直して反映できる（UI-042）', async ({ page, request }) => {
+  const errors = watchErrors(page)
+  const connection = await createConnection(request, 'キーボードの確かめ')
+  await grantAll(request, connection)
+  await page.goto(`/c/${connection}/data/table?schema=sales&table=customers`)
+  await tabTo(page, page.getByLabel('メールアドレス'))
+  await page.keyboard.type(ADMIN.email)
+  await tabTo(page, page.getByLabel('パスワード'))
+  await page.keyboard.type(ADMIN.password)
+  await page.keyboard.press('Enter')
+
+  const customer = page.getByRole('table', { name: 'customers の行' }).getByRole('row', { name: /C002/ })
+  await tabTo(page, customer.getByRole('button', { name: 'phoneを編集' }))
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('03-0000-0002')
+  await page.keyboard.press('Enter')
+  await tabTo(page, page.getByRole('button', { name: '反映する' }))
+  await page.keyboard.press('Enter')
+  await tabTo(page, page.getByRole('alertdialog').getByRole('button', { name: '反映する' }))
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('追加 0・変更 1・削除 0 を反映しました。')).toBeVisible()
+  await expect(customer).toContainText('03-0000-0002')
   expect(errors).toEqual([])
 })

@@ -24,6 +24,9 @@ public final class UserInput {
 
     public static final Set<String> LANGUAGES = Set.of("ja", "en");
 
+    /** 氏名の長さの上限 */
+    public static final int MAX_NAME = 100;
+
     private UserInput() {}
 
     public static String email(String raw, List<FieldError> errors) {
@@ -40,7 +43,7 @@ public final class UserInput {
         String name = raw == null ? "" : raw.strip();
         if (name.isEmpty()) {
             errors.add(new FieldError("displayName", FieldError.REQUIRED));
-        } else if (name.length() > 100) {
+        } else if (name.length() > MAX_NAME) {
             errors.add(new FieldError("displayName", FieldError.TOO_LONG));
         } else if (name.chars().anyMatch(Character::isISOControl)) {
             errors.add(new FieldError("displayName", FieldError.INVALID_CHARACTER));

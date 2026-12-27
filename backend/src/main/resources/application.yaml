@@ -32,6 +32,9 @@ spring:
       ddl-auto: validate
     properties:
       hibernate.jdbc.time_zone: UTC
+      # DB の文言には、重なった値（メールアドレスなど）が入る。想定外の失敗は、例外としてログに残る
+      hibernate.jdbc.log.errors: false
+      hibernate.jdbc.log.warnings: false
   messages:
     basename: i18n/messages
     fallback-to-system-locale: false

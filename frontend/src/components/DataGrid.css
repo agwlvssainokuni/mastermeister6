@@ -19,6 +19,9 @@
   /* 固定した列の重なりの順を、この表の中に閉じ込める（確認の窓の上に出さない） */
   isolation: isolate;
   overflow: auto;
+
+  /* 読み上げ用の文字は absolute で置いてある。ここを基準にしないと、画面全体が横に広がる */
+  position: relative;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);

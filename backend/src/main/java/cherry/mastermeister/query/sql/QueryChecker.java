@@ -131,6 +131,9 @@ public final class QueryChecker {
         if (sql.length() > MAX_LENGTH) {
             throw Rejection.TOO_LONG.at(sql, "", -1);
         }
+        if (sql.indexOf('\0') >= 0) {
+            throw Rejection.UNSUPPORTED.at(sql, "", sql.indexOf('\0'));
+        }
         this.tokens = withoutTerminator(Lexer.tokenize(sql, scope.dialect().syntax()));
         this.parserText = new ParserText(tokens);
     }

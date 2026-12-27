@@ -88,6 +88,9 @@ class SecurityConfig {
             }
             return users.findById(Long.valueOf(subject))
                     .filter(user -> !user.isSuspended())
+                    // パスワードを変えるなどして、すべての端末のログインを切った後のもの（AUT-015）
+                    .filter(user -> jwt.getClaim(TokenService.VERSION) instanceof Number version
+                            && version.intValue() == user.getSessionVersion())
                     .map(user -> new LoginUser.Authentication(new LoginUser(user.getId(), user.isAdmin())))
                     .orElseThrow(() -> new InvalidBearerTokenException("user"));
         };

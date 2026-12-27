@@ -81,8 +81,16 @@ class MyAccountService {
         return UserView.of(require(userId));
     }
 
+    /** 書いていない（null の）項目は変えない。 */
     @Transactional
-    UserView update(Long userId, Preferences input) {
+    UserView update(Long userId, Preferences changes) {
+        User user = require(userId);
+        Preferences input = new Preferences(
+                Objects.requireNonNullElse(changes.displayName(), user.getDisplayName()),
+                Objects.requireNonNullElse(changes.language(), user.getLanguage()),
+                Objects.requireNonNullElse(changes.theme(), user.getTheme()),
+                Objects.requireNonNullElse(changes.fontSize(), user.getFontSize()),
+                changes.timeZone() == null ? user.getTimeZone() : changes.timeZone());
         List<FieldError> errors = new ArrayList<>();
         String displayName = UserInput.displayName(input.displayName(), errors);
         UserInput.choice("language", input.language(), UserInput.LANGUAGES, errors);
@@ -95,7 +103,6 @@ class MyAccountService {
         if (!errors.isEmpty()) {
             throw ApiException.validation(errors);
         }
-        User user = require(userId);
         if (!Objects.equals(user.getDisplayName(), displayName)) {
             // 見た目の設定は、監査に残すほどのことではない
             audit.success(AuditEntry.of(AuditType.USER_UPDATED, userId)
@@ -128,7 +135,12 @@ class MyAccountService {
         }
         String passwordHash = passwords.hash(input.newPassword());
         return transaction.execute(status -> {
-            require(userId).setPasswordHash(passwordHash);
+            User user = users.lockById(userId).orElseThrow();
+            if (!user.getPasswordHash().equals(current.getPasswordHash())) {
+                // 照合している間に、ほかの端末で変わった
+                throw ApiException.validation("currentPassword", FieldError.MISMATCH);
+            }
+            user.setPasswordHash(passwordHash);
             audit.success(AuditEntry.of(AuditType.PASSWORD_CHANGED, userId).target(current.getEmail()));
             tokens.revokeAll(userId);
             return tokens.issue(require(userId));

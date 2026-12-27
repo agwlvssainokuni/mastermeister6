@@ -70,6 +70,10 @@ public class User {
 
     private Instant lastLoginAt;
 
+    /** ログインの世代。増やすのは {@link UserRepository#endSessions} だけ */
+    @Column(nullable = false, insertable = false, updatable = false)
+    private int sessionVersion;
+
     protected User() {}
 
     /** @param email {@link Emails#normalize} でそろえた値 */
@@ -97,6 +101,15 @@ public class User {
 
     public void setDisplayName(String displayName) {
         this.displayName = displayName;
+    }
+
+    public int getSessionVersion() {
+        return sessionVersion;
+    }
+
+    /** 管理の画面と監査で使う名前。同じ氏名の人を見分けられるよう、メールアドレスも付ける。 */
+    public String label() {
+        return displayName.equals(email) ? email : displayName + " (" + email + ")";
     }
 
     public String getPasswordHash() {

@@ -76,8 +76,19 @@ export function ConnectionsPage() {
   const reencrypt = async () => {
     setError(undefined)
     try {
-      const { count } = await call<{ count: number }>('POST', '/api/admin/connections/reencrypt')
-      toast.show({ message: t('connections.reencrypted', { n: count }), variant: 'success' })
+      const { count, unreadable } = await call<{ count: number; unreadable: string[] }>(
+        'POST',
+        '/api/admin/connections/reencrypt',
+      )
+      toast.show(
+        unreadable.length === 0
+          ? { message: t('connections.reencrypted', { n: count }), variant: 'success' }
+          : {
+              message: t('connections.reencryptedPartly', { n: count, names: unreadable.join(', ') }),
+              variant: 'warning',
+              duration: 20_000,
+            },
+      )
       connections.reload()
     } catch (cause) {
       setError(toApiError(cause))

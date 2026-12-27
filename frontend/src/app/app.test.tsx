@@ -280,13 +280,8 @@ it('保存してある言語とテーマで表示し、変えると保存する�
   await user.click(screen.getByRole('menuitem', { name: '日本語' }))
 
   expect(await screen.findByRole('heading', { name: 'ホーム' })).toBeInstanceOf(HTMLElement)
-  expect(sent.find((request) => request.method === 'PUT')?.body).toEqual({
-    displayName: '佐藤 花子',
-    language: 'ja',
-    theme: 'dark',
-    fontSize: 'md',
-    timeZone: 'Asia/Tokyo',
-  })
+  // 変えた項目だけを送る。別の端末で変えた値を、古い値に戻さないため
+  expect(sent.find((request) => request.method === 'PUT')?.body).toEqual({ language: 'ja' })
 })
 
 const applied = (sent: { path: string; body: unknown }[]) =>

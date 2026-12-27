@@ -26,6 +26,9 @@ import org.springframework.data.jpa.repository.Query;
 
 interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long> {
 
+    @Query("select t.userId from RefreshToken t where t.tokenHash = :tokenHash")
+    Optional<Long> findUserId(String tokenHash);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from RefreshToken t where t.tokenHash = :tokenHash")
     Optional<RefreshToken> lockByTokenHash(String tokenHash);

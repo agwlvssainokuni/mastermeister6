@@ -99,6 +99,7 @@ class UserAdminTest extends ApiTest {
         assertThat(reason(operate(admin, "revoke-admin"))).isEqualTo("SELF_OPERATION");
         assertThat(reason(operate(admin, "suspend"))).isEqualTo("SELF_OPERATION");
         assertThat(post("/api/admin/users/999999/suspend", token, null)).hasStatus(404);
+        assertThat(audits()).contains("ADMIN_REVOKED:FAILURE:SELF_OPERATION", "USER_SUSPENDED:FAILURE:SELF_OPERATION");
     }
 
     @RepeatedTest(5)

@@ -46,7 +46,7 @@ function PreferencesForm({ user }: { user: User }) {
     setValues((previous) => ({ ...previous, [field]: value }))
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (await run(() => savePreferences(user, values))) {
+    if (await run(() => savePreferences(values))) {
       toast.show({ message: t('preferences.saved'), variant: 'success' })
     }
   }

@@ -16,9 +16,11 @@
 package cherry.mastermeister.audit;
 
 import cherry.mastermeister.audit.AuditEvent.Result;
+import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.web.TraceIds;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -41,11 +43,16 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class AuditService {
 
+    static final int MAX_TARGET = 1_000;
+    static final int MAX_DETAIL = 1_000_000;
+
     private static final Logger log = LoggerFactory.getLogger(AuditService.class);
 
     private final AuditEventRepository repository;
     private final TransactionTemplate newTransaction;
     private final ObjectMapper objectMapper;
+    private final ActorNames actors;
+    private final ConnectionNames connections;
     private final TraceIds traceIds;
     private final Clock clock;
 
@@ -53,12 +60,16 @@ public class AuditService {
             AuditEventRepository repository,
             PlatformTransactionManager transactionManager,
             ObjectMapper objectMapper,
+            ActorNames actors,
+            ConnectionNames connections,
             TraceIds traceIds,
             Clock clock) {
         this.repository = repository;
         this.newTransaction = new TransactionTemplate(transactionManager);
         this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.objectMapper = objectMapper;
+        this.actors = actors;
+        this.connections = connections;
         this.traceIds = traceIds;
         this.clock = clock;
     }
@@ -81,14 +92,62 @@ public class AuditService {
         save(entry, Result.FAILURE, reason, clock.instant());
     }
 
+    /** 業務の処理を行い、断ったときは、その理由を失敗として残す。成功は、処理の中で残す。 */
+    public <T> T recordFailure(AuditEntry entry, Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (ApiException e) {
+            failure(
+                    entry,
+                    e.details().get("reason") instanceof String reason
+                            ? reason
+                            : e.code().name());
+            throw e;
+        }
+    }
+
+    public void recordFailure(AuditEntry entry, Runnable work) {
+        recordFailure(entry, () -> {
+            work.run();
+            return null;
+        });
+    }
+
     private void save(AuditEntry entry, Result result, String reason, Instant occurredAt) {
         try {
             String detail = entry.detail().isEmpty() ? null : objectMapper.writeValueAsString(entry.detail());
+            if (detail != null && detail.length() > MAX_DETAIL) {
+                // 起きたことが残らないより、詳細が欠ける方がよい
+                log.error("監査の詳細が長すぎるため、詳細なしで残します: {} {}", entry.type(), result);
+                detail = null;
+            }
+            String kept = detail;
+            AuditEntry shortened = entry.target(shorten(entry.target()));
             String traceId = traceIds.current().orElse(null);
-            newTransaction.executeWithoutResult(
-                    status -> repository.save(new AuditEvent(entry, result, reason, detail, occurredAt, traceId)));
+            newTransaction.executeWithoutResult(status -> repository.save(new AuditEvent(
+                    shortened,
+                    result,
+                    reason,
+                    entry.actorUserId() == null
+                            ? null
+                            : actors.actorName(entry.actorUserId()).orElse(null),
+                    entry.connectionId() == null
+                            ? null
+                            : connections.connectionName(entry.connectionId()).orElse(null),
+                    kept,
+                    occurredAt,
+                    traceId)));
         } catch (RuntimeException e) {
             log.error("監査を書けませんでした: {} {}", entry.type(), result, e);
         }
+    }
+
+    /** 要求の URL や入力した文字を対象にすることがあるため、長さと、DB が受け付けない文字を直す。 */
+    private static String shorten(String target) {
+        if (target == null) {
+            return null;
+        }
+        String safe = target.replace('\0', ' ');
+        return safe.length() <= MAX_TARGET ? safe : safe.substring(0, MAX_TARGET - 1) + "…";
     }
 }

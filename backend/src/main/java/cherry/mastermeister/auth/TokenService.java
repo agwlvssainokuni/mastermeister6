@@ -45,6 +45,9 @@ public class TokenService {
     /** 使用済みのトークンが届いても、盗まれたとみなさない時間。複数のタブの同時の更新を許す（AUT-012）。 */
     private static final Duration REUSE_GRACE = Duration.ofSeconds(10);
 
+    /** ログインの世代を入れる項目 */
+    static final String VERSION = "ver";
+
     /** 発行した組。refreshToken は Cookie だけで渡す。 */
     public record Issued(User user, String accessToken, Instant accessTokenExpiresAt, String refreshToken) {}
 
@@ -93,6 +96,7 @@ public class TokenService {
         Instant accessExpiresAt = now.plus(properties.accessTokenTtl());
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(Long.toString(user.getId()))
+                .claim(VERSION, user.getSessionVersion())
                 .issuedAt(now)
                 .expiresAt(accessExpiresAt)
                 .build();
@@ -106,11 +110,12 @@ public class TokenService {
     @Transactional
     Refreshed refresh(String refreshToken) {
         Instant now = clock.instant();
-        Optional<RefreshToken> found = find(refreshToken);
+        Optional<Owned> found = lock(refreshToken);
         if (found.isEmpty()) {
             return new Refreshed.Failed();
         }
-        RefreshToken token = found.get();
+        RefreshToken token = found.get().token();
+        User user = found.get().user();
         if (token.getRevokedAt() != null || !now.isBefore(token.getExpiresAt())) {
             return new Refreshed.Failed();
         }
@@ -123,33 +128,45 @@ public class TokenService {
             audit.success(AuditEntry.of(AuditType.TOKEN_REUSED, userId));
             return new Refreshed.Failed();
         }
-        Optional<User> user = users.findById(token.getUserId()).filter(u -> !u.isSuspended());
-        if (user.isEmpty()) {
+        if (user.isSuspended()) {
             return new Refreshed.Failed();
         }
         token.use(now);
-        return new Refreshed.Success(issue(user.get(), token.getFamilyId()));
+        return new Refreshed.Success(issue(user, token.getFamilyId()));
     }
 
     /** ログアウト。その系列を失効させ、利用者の ID を返す。 */
     @Transactional
     Optional<Long> revoke(String refreshToken) {
-        return find(refreshToken).map(token -> {
-            Long userId = token.getUserId();
-            repository.revokeFamily(token.getFamilyId(), clock.instant());
+        return lock(refreshToken).map(owned -> {
+            Long userId = owned.token().getUserId();
+            repository.revokeFamily(owned.token().getFamilyId(), clock.instant());
             return userId;
         });
     }
 
-    /** その利用者のすべての端末のログインを切る（AUT-015）。 */
+    /**
+     * その利用者のすべての端末のログインを切る（AUT-015）。渡してあるアクセストークンも使えなくなる。
+     *
+     * <p>それまでの変更を書き出してから、永続化の状態を空にする。利用者をこの後で使うなら、読み直すこと。
+     */
     @Transactional
     public void revokeAll(Long userId) {
+        users.endSessions(userId);
         repository.revokeAll(userId, clock.instant());
     }
 
-    private Optional<RefreshToken> find(String refreshToken) {
-        return refreshToken == null || refreshToken.isBlank()
-                ? Optional.empty()
-                : repository.lockByTokenHash(OpaqueTokens.hash(refreshToken));
+    private record Owned(User user, RefreshToken token) {}
+
+    /** 先に利用者を排他する。まとめての失効と重なったときに、作ったばかりのトークンが失効から漏れるのを防ぐ。 */
+    private Optional<Owned> lock(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return Optional.empty();
+        }
+        String hash = OpaqueTokens.hash(refreshToken);
+        return repository
+                .findUserId(hash)
+                .flatMap(users::lockById)
+                .flatMap(user -> repository.lockByTokenHash(hash).map(token -> new Owned(user, token)));
     }
 }

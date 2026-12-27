@@ -151,7 +151,7 @@ class PasswordResetService implements DisposableBean {
         transaction.executeWithoutResult(status -> {
             PasswordReset reset = requireValid(repository.lockByTokenHash(tokenHash));
             reset.use(clock.instant());
-            User user = users.findById(reset.getUserId()).orElseThrow();
+            User user = users.lockById(reset.getUserId()).orElseThrow();
             user.setPasswordHash(passwordHash);
             locks.reset(user.getId());
             audit.success(AuditEntry.of(AuditType.PASSWORD_RESET, user.getId()).target(user.getEmail()));

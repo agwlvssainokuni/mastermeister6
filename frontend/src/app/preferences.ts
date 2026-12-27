@@ -21,9 +21,10 @@ import { changeLanguage } from '../i18n'
 export type Preferences = Pick<User, 'displayName' | 'language' | 'theme' | 'fontSize' | 'timeZone'>
 
 /** 一部だけを変えて保存し、画面に反映する（USR-030）。 */
-export async function savePreferences(user: User, changes: Partial<Preferences>): Promise<void> {
-  const { displayName, language, theme, fontSize, timeZone } = user
-  const body: Preferences = { displayName, language, theme, fontSize, timeZone, ...changes }
+export async function savePreferences(changes: Partial<Preferences>): Promise<void> {
+  // 変えていない項目は送らない。別の端末や管理者が変えた値を、古い値に戻さないため
+  const { displayName, language, theme, fontSize, timeZone } = changes
+  const body = { displayName, language, theme, fontSize, timeZone: timeZone === null ? '' : timeZone }
   updateUser(await call<User>('PUT', '/api/me/preferences', body))
 }
 

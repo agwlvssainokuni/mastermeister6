@@ -58,25 +58,23 @@ public class MySqlDialect implements Dialect {
                 "yearIsDateType", "false");
     }
 
+    /** 文字コードにかかわるものは入れない。文字の終わりの読み方が変わることがある。 */
     @Override
-    public Set<String> forbiddenParameters() {
+    public Set<String> allowedParameters() {
         return Set.of(
-                "allowloadlocalinfile",
-                "allowloadlocalinfileinpath",
-                "allowurlinlocalinfile",
-                "autodeserialize",
-                "queryinterceptors",
-                "exceptioninterceptors",
-                "connectionlifecycleinterceptors",
-                "socketfactory",
-                "authenticationplugins",
-                "defaultauthenticationplugin",
-                "propertiestransform",
-                "logger",
-                "allowmultiqueries",
-                "clientinfoprovider",
-                "loadbalancestrategy",
-                "serverconfigcachefactory");
+                "sslmode",
+                "tlsversions",
+                "tlsciphersuites",
+                "trustcertificatekeystoreurl",
+                "trustcertificatekeystoretype",
+                "fallbacktosystemtruststore",
+                "allowpublickeyretrieval",
+                "sockettimeout",
+                "tcpkeepalive",
+                "usecompression",
+                "cacheprepstmts",
+                "prepstmtcachesize",
+                "useserverprepstmts");
     }
 
     /** 引用符や {@code \\} の意味を変えるモードと、それを含むモード */

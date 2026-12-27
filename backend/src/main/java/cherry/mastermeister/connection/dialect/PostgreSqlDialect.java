@@ -40,22 +40,35 @@ public class PostgreSqlDialect implements Dialect {
     @Override
     public Map<String, String> fixedParameters() {
         // 文字で渡した値を、列の型（uuid・列挙型など）に合わせてサーバーに変換させる
-        return Map.of("stringtype", "unspecified", "connectTimeout", "5", "ApplicationName", "mastermeister");
+        return Map.of(
+                "stringtype",
+                "unspecified",
+                "connectTimeout",
+                "5",
+                "ApplicationName",
+                "mastermeister",
+                // 読み取り専用を、トランザクションだけでなく、接続の間ずっと効かせる
+                "readOnlyMode",
+                "always");
     }
 
     @Override
-    public Set<String> forbiddenParameters() {
+    public Set<String> allowedParameters() {
         return Set.of(
-                "socketfactory",
-                "socketfactoryarg",
-                "sslfactory",
-                "sslfactoryarg",
-                "sslpasswordcallback",
-                "authenticationpluginclassname",
-                "loggerlevel",
-                "loggerfile",
-                "service",
-                "options");
+                "sslmode",
+                "sslrootcert",
+                "sslcert",
+                "sslkey",
+                "sslnegotiation",
+                "channelbinding",
+                "gssencmode",
+                "tcpkeepalive",
+                "sockettimeout",
+                "logintimeout",
+                "preparethreshold",
+                "preparedstatementcachequeries",
+                "preparedstatementcachesizemib",
+                "targetservertype");
     }
 
     @Override

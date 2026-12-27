@@ -80,25 +80,32 @@ public class ConnectionService {
 
     @Transactional
     public TargetConnection create(ConnectionSettings settings, Long actorUserId) {
-        settings.validate(true);
-        checkName(settings.name(), null);
+        AuditEntry entry =
+                AuditEntry.of(AuditType.CONNECTION_CREATED, actorUserId).target(settings.name());
+        audit.recordFailure(entry, () -> {
+            settings.validate(true);
+            checkName(settings.name(), null);
+        });
         TargetConnection connection = new TargetConnection(settings.type(), clock.instant());
         connection.update(settings, cipher.encrypt(settings.password()), clock.instant());
         repository.save(connection);
-        audit.success(AuditEntry.of(AuditType.CONNECTION_CREATED, actorUserId)
-                .connection(connection.getId())
-                .target(settings.name()));
+        audit.success(entry.connection(connection.getId()));
         return connection;
     }
 
     @Transactional
     public TargetConnection update(Long id, ConnectionSettings settings, Long actorUserId) {
         TargetConnection connection = require(id);
-        settings.validate(false);
-        if (settings.type() != connection.getDbType()) {
-            throw ApiException.validation("type", FieldError.NOT_ALLOWED);
-        }
-        checkName(settings.name(), id);
+        AuditEntry entry = AuditEntry.of(AuditType.CONNECTION_UPDATED, actorUserId)
+                .connection(id)
+                .target(connection.getName());
+        audit.recordFailure(entry, () -> {
+            settings.validate(false);
+            if (settings.type() != connection.getDbType()) {
+                throw ApiException.validation("type", FieldError.NOT_ALLOWED);
+            }
+            checkName(settings.name(), id);
+        });
         boolean passwordChanged =
                 settings.password() != null && !settings.password().isEmpty();
         List<String> changed = changedFields(connection.settings(), settings, passwordChanged);
@@ -106,11 +113,8 @@ public class ConnectionService {
                 settings,
                 passwordChanged ? cipher.encrypt(settings.password()) : connection.getPasswordCipher(),
                 clock.instant());
-        databases.close(id);
-        audit.success(AuditEntry.of(AuditType.CONNECTION_UPDATED, actorUserId)
-                .connection(id)
-                .target(settings.name())
-                .with("changed", changed));
+        databases.closeAfterCommit(id);
+        audit.success(entry.target(settings.name()).with("changed", changed));
         return connection;
     }
 
@@ -145,16 +149,19 @@ public class ConnectionService {
     @Transactional
     public void setActive(Long id, boolean active, Long actorUserId) {
         TargetConnection connection = require(id);
-        if (connection.isActive() == active) {
-            throw ApiException.conflict("NO_CHANGE");
-        }
+        AuditEntry entry = AuditEntry.of(
+                        active ? AuditType.CONNECTION_ACTIVATED : AuditType.CONNECTION_DEACTIVATED, actorUserId)
+                .connection(id)
+                .target(connection.getName());
+        audit.recordFailure(entry, () -> {
+            if (connection.isActive() == active) {
+                throw ApiException.conflict("NO_CHANGE");
+            }
+        });
         connection.setActive(active, clock.instant());
         cacheRevision.advanceAfterCommit();
-        databases.close(id);
-        audit.success(
-                AuditEntry.of(active ? AuditType.CONNECTION_ACTIVATED : AuditType.CONNECTION_DEACTIVATED, actorUserId)
-                        .connection(id)
-                        .target(connection.getName()));
+        databases.closeAfterCommit(id);
+        audit.success(entry);
     }
 
     /** 接続を試す（CON-002）。保存する前の値でも試せる。{@code id} があり、パスワードが空なら、保存済みのものを使う。 */
@@ -180,19 +187,33 @@ public class ConnectionService {
         }
     }
 
-    /** すべての接続のパスワードを、使用中の鍵で暗号化し直す（CON-003）。 */
+    /** @param unreadable 前の鍵が無いため読めず、そのままにした接続の名前。パスワードの入れ直しが要る */
+    record Reencrypted(int count, List<String> unreadable) {}
+
+    /** すべての接続のパスワードを、使用中の鍵で暗号化し直す（CON-003）。読めないものがあっても、ほかは進める。 */
     @Transactional
-    public int reencrypt(Long actorUserId) {
+    Reencrypted reencrypt(Long actorUserId) {
+        AuditEntry entry = AuditEntry.of(AuditType.CREDENTIALS_REENCRYPTED, actorUserId);
         int count = 0;
-        for (TargetConnection connection : repository.findAll()) {
-            if (!cipher.usesActiveKey(connection.getPasswordCipher())) {
+        List<String> unreadable = new ArrayList<>();
+        for (TargetConnection connection : repository.findAllByOrderByNameAsc()) {
+            if (cipher.usesActiveKey(connection.getPasswordCipher())) {
+                continue;
+            }
+            try {
                 connection.setPasswordCipher(cipher.encrypt(cipher.decrypt(connection.getPasswordCipher())));
                 count++;
+            } catch (ApiException e) {
+                unreadable.add(connection.getName());
+                audit.failure(
+                        entry.connection(connection.getId()).target(connection.getName()),
+                        e.code().name());
             }
         }
-        audit.success(
-                AuditEntry.of(AuditType.CREDENTIALS_REENCRYPTED, actorUserId).with("count", count));
-        return count;
+        if (count > 0) {
+            audit.success(entry.with("count", count));
+        }
+        return new Reencrypted(count, unreadable);
     }
 
     int activeKeyId() {

@@ -104,7 +104,7 @@ export function Shell() {
       toast.show({ message: problemText(toApiError(error), t).title, variant: 'danger' })
     }
   }
-  const save = (changes: Partial<Preferences>) => void attempt(() => savePreferences(user, changes))
+  const save = (changes: Partial<Preferences>) => void attempt(() => savePreferences(changes))
 
   return (
     <ConnectionContext value={context}>

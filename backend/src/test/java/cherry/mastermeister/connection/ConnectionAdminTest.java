@@ -22,11 +22,17 @@ import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.support.ApiTest;
 import cherry.mastermeister.support.TargetDatabase;
+import java.sql.DriverManager;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -94,12 +100,15 @@ class ConnectionAdminTest extends ApiTest {
 
     @Test
     void 危険なパラメータは断る() {
-        for (var item : Map.of(
-                        "POSTGRESQL", "socketFactory=org.example.Evil",
-                        "MYSQL", "allowLoadLocalInfile=true",
-                        "MARIADB", "allowLocalInfile=true",
-                        "H2", "INIT=RUNSCRIPT")
-                .entrySet()) {
+        for (var item : List.of(
+                Map.entry("POSTGRESQL", "socketFactory=org.example.Evil"),
+                Map.entry("POSTGRESQL", "sslhostnameverifier=org.example.Evil"),
+                Map.entry("MYSQL", "allowLoadLocalInfile=true"),
+                Map.entry("MYSQL", "characterEncoding=GBK"),
+                Map.entry("MARIADB", "allowLocalInfile=true"),
+                Map.entry("H2", "INIT=RUNSCRIPT"),
+                Map.entry("H2", "MODE=MSSQLServer"),
+                Map.entry("H2", "NO_SUCH=1"))) {
             MvcTestResult result = post(
                     "/api/admin/connections",
                     admin,
@@ -136,7 +145,31 @@ class ConnectionAdminTest extends ApiTest {
                 .hasMessage("CREDENTIAL_UNREADABLE");
     }
 
-    private static CredentialCipher cipher(String keys) {
+    /** 名前の書き間違いや、ドライバーの版を上げたときの改名に気づくため */
+    @Test
+    void 許すパラメータは_どれもドライバーにある() throws Exception {
+        for (DbType type : List.of(DbType.POSTGRESQL, DbType.MYSQL, DbType.MARIADB)) {
+            String url = type.dialect().jdbcUrl("localhost", 1, "x");
+            Set<String> known = Arrays.stream(DriverManager.getDriver(url).getPropertyInfo(url, new Properties()))
+                    .map(property -> property.name.toLowerCase(Locale.ROOT))
+                    .collect(Collectors.toSet());
+            assertThat(known).as(type.name()).containsAll(type.dialect().allowedParameters());
+        }
+    }
+
+    @Test
+    void 断った操作も_監査に残る() {
+        String id = value(post("/api/admin/connections", admin, settings(Map.of())), "$.id")
+                .toString();
+        assertThat(post("/api/admin/connections", admin, settings(Map.of()))).hasStatus(400);
+        assertThat(post("/api/admin/connections/" + id + "/activate", admin, null))
+                .hasStatus(409);
+
+        assertThat(audits())
+                .contains("CONNECTION_CREATED:FAILURE:VALIDATION_FAILED", "CONNECTION_ACTIVATED:FAILURE:NO_CHANGE");
+    }
+
+    static CredentialCipher cipher(String keys) {
         return new CredentialCipher(new AppProperties(
                 "http://localhost",
                 null,
@@ -146,7 +179,7 @@ class ConnectionAdminTest extends ApiTest {
                 new AppProperties.Target(Duration.ofSeconds(1), 1),
                 new AppProperties.Records(1),
                 new AppProperties.Csv(1, org.springframework.util.unit.DataSize.ofMegabytes(1)),
-                new AppProperties.Query(50, java.util.Set.of()),
+                new AppProperties.Query(50, Set.of()),
                 new AppProperties.Audit(1)));
     }
 }

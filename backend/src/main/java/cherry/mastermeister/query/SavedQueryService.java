@@ -243,9 +243,13 @@ class SavedQueryService {
             errors.add(new FieldError("name", FieldError.REQUIRED));
         } else if (name.length() > MAX_NAME) {
             errors.add(new FieldError("name", FieldError.TOO_LONG));
+        } else if (name.chars().anyMatch(Character::isISOControl)) {
+            errors.add(new FieldError("name", FieldError.INVALID_CHARACTER));
         }
         if (description.length() > MAX_DESCRIPTION) {
             errors.add(new FieldError("description", FieldError.TOO_LONG));
+        } else if (description.indexOf('\0') >= 0) {
+            errors.add(new FieldError("description", FieldError.INVALID_CHARACTER));
         }
         if (request.visibility() == null) {
             errors.add(new FieldError("visibility", FieldError.REQUIRED));

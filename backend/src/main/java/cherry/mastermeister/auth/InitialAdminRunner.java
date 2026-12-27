@@ -19,6 +19,7 @@ import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.user.Emails;
 import cherry.mastermeister.user.PasswordPolicy;
 import cherry.mastermeister.user.User;
+import cherry.mastermeister.user.UserInput;
 import cherry.mastermeister.user.UserRepository;
 import java.time.Clock;
 import java.util.Optional;
@@ -76,7 +77,8 @@ class InitialAdminRunner implements ApplicationRunner {
         }
         Optional<User> found = users.findByEmail(email);
         if (found.isEmpty()) {
-            User user = new User(email, email, passwords.hash(password), "ja", clock.instant());
+            String name = email.length() > UserInput.MAX_NAME ? email.substring(0, UserInput.MAX_NAME) : email;
+            User user = new User(email, name, passwords.hash(password), "ja", clock.instant());
             user.setAdmin(true);
             users.save(user);
             log.info("初期管理者を作りました: {}", Emails.mask(email));

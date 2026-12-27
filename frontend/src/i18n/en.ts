@@ -255,7 +255,8 @@ export const en: typeof ja = {
     schemasHelp: 'One per line. Leave empty to import every schema that is visible.',
     schemasHelpMySql: 'One per line (database names on MySQL and MariaDB). Leave empty to import all that are visible.',
     parameters: 'Extra parameters',
-    parametersHelp: 'One per line, written as name=value.',
+    parametersHelp:
+      'One per line, written as name=value. Only certain settings, such as TLS and timeouts, can be used.',
     username: 'Database user',
     password: 'Password',
     passwordKeep: 'Leave empty to keep the current password.',
@@ -301,6 +302,8 @@ export const en: typeof ja = {
       'The passwords of {{n}} connections are encrypted with an old key. Encrypt them again before you remove the old key from the settings.',
     reencrypt: 'Encrypt again',
     reencrypted: 'Encrypted {{n}} connections with the new key.',
+    reencryptedPartly:
+      'Encrypted {{n}} connections again. These connections cannot be read because the previous key is missing. Enter their passwords again: {{names}}',
   },
   permissions: {
     importTitle: 'Import permissions from YAML',
@@ -855,6 +858,12 @@ export const en: typeof ja = {
       EXPIRED: 'Expired',
       CANCELLED: 'Cancelled',
       REPLACED: 'Link replaced by a new one',
+      ALREADY_INVITED: 'Already invited',
+      LAST_ADMIN: 'Last administrator',
+      NOT_PENDING: 'Invitation already completed or canceled',
+      NO_CHANGE: 'Already in that state',
+      SELF_OPERATION: 'Operation on oneself',
+      MAIL_NOT_CONFIGURED: 'Mail is not configured',
       EMAIL_REGISTERED: 'Email address already registered',
       NOT_ADMIN: 'Not an administrator',
       PARTIAL: 'Only partly succeeded',

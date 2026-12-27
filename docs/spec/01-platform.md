@@ -45,7 +45,7 @@ audit ← auditview（監査の画面）、audit ← appearance（外観の設�
 - `/api/**`・`/actuator/**` と実在する静的ファイルのほかは、画面の入口（`index.html`）を返します。どの画面の URL も、直接開いても再読み込みしても表示できます。
 - `/api/**` の見つからない道は、画面ではなく 404 のエラー応答（`02-common.md`）を返します。
 
-**AC**: ビルドした WAR で `/c/1/data` と `/admin/users` を直接開くと 200 で画面が出る。`/api/no-such` は 404 で JSON。
+**AC**: ビルドした WAR で `/c/1/data` と `/admin/users` を直接開くと 200 で画面が出る。ログインして `/api/no-such` を呼ぶと 404 で JSON（ログインしていなければ、ほかの API と同じ 401）。
 
 ## 2. 設定
 
@@ -67,8 +67,8 @@ audit ← auditview（監査の画面）、audit ← appearance（外観の設�
 | `MM_CREDENTIAL_ACTIVE_KEY` | 最も大きい番号 | 新しく暗号化するときに使う鍵の番号 |
 | `MM_INITIAL_ADMIN_EMAIL`・`MM_INITIAL_ADMIN_PASSWORD` | 空 | 初期管理者 |
 | `MM_BASE_URL` | `http://localhost:8080` | メールのリンクに使う URL |
-| `MM_INVITATION_VALIDITY` | `24h` | 招待の有効期間 |
-| `MM_PASSWORD_RESET_VALIDITY` | `1h` | パスワードの再設定のリンクの有効期間 |
+| `MM_INVITATION_VALIDITY` | `24h` | 招待の有効期間（1 分以上） |
+| `MM_PASSWORD_RESET_VALIDITY` | `1h` | パスワードの再設定のリンクの有効期間（1 分以上） |
 | `MM_PASSWORD_MIN_LENGTH` | `12` | パスワードの最小の文字数（8 以上） |
 | `MM_LOGIN_LOCK_THRESHOLD`・`MM_LOGIN_LOCK_DURATION` | `5`・`15m` | ロックまでの連続の失敗回数と、ロックの長さ |
 | `MM_SMTP_HOST`・`MM_SMTP_PORT`・`MM_SMTP_USERNAME`・`MM_SMTP_PASSWORD`・`MM_SMTP_STARTTLS` | 空・`25`・空・空・`false` | メールの送信 |

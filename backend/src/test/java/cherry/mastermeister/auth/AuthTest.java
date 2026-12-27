@@ -31,9 +31,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** ログイン・ロック・トークン（AUT-001〜015）。 */
 class AuthTest extends ApiTest {
+
+    @Autowired
+    private TokenService tokens;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private static final String EMAIL = "taro@example.com";
 
@@ -213,6 +221,46 @@ class AuthTest extends ApiTest {
         }
 
         assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+    }
+
+    @Test
+    void 初めてのログインが重なっても_どちらの失敗も数える() throws Exception {
+        Long id = createUser(EMAIL, false).getId();
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
+            Callable<Integer> task = () -> login(EMAIL, "wrong").getResponse().getStatus();
+            for (Future<Integer> future : executor.invokeAll(List.of(task, task, task, task))) {
+                assertThat(future.get()).isEqualTo(401);
+            }
+        }
+
+        assertThat(jdbc.queryForObject("SELECT failure_count FROM login_attempts WHERE user_id = ?", Integer.class, id))
+                .isEqualTo(4);
+        assertThat(audits()).hasSize(4).containsOnly("LOGIN:FAILURE:PASSWORD_MISMATCH");
+    }
+
+    @Test
+    void すべての端末を切っている間に届いた更新は_終わりを待ってから断る() throws Exception {
+        Long id = createUser(EMAIL, false).getId();
+        String token = cookieOf(login(EMAIL, PASSWORD));
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<Integer> late = new TransactionTemplate(transactionManager).execute(status -> {
+                tokens.revokeAll(id);
+                return executor.submit(() -> refresh(token).getResponse().getStatus());
+            });
+            assertThat(late.get()).isEqualTo(401);
+        }
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_tokens WHERE revoked_at IS NULL", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void 使えない文字の入ったメールアドレスも_同じ応答で断る() {
+        assertThat(login("ta\0ro@example.com", PASSWORD)).hasStatus(401);
+        assertThat(login("x".repeat(300) + "@example.com", PASSWORD)).hasStatus(401);
+        assertThat(audits()).containsExactly("LOGIN:FAILURE:UNKNOWN_USER", "LOGIN:FAILURE:UNKNOWN_USER");
     }
 
     @Test

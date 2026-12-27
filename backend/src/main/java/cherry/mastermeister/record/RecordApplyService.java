@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 /** 未反映の変更をまとめて反映する（REC-021〜024）。1件でも失敗したら、全部を取り消す。 */
 @Service
@@ -56,23 +57,29 @@ class RecordApplyService {
     /** 監査の1件に入れる行の数。詳細の長さの上限を超えないように分ける */
     private static final int AUDIT_ROWS = 1000;
 
+    /** 1件に入れる長さ。列の多いテーブルでは、行の数より先にこちらで分ける */
+    private static final int AUDIT_LENGTH = 900_000;
+
     private final RecordTables tables;
     private final TargetDatabases databases;
     private final AuditService audit;
     private final AppProperties properties;
     private final MeterRegistry meters;
+    private final ObjectMapper objectMapper;
 
     RecordApplyService(
             RecordTables tables,
             TargetDatabases databases,
             AuditService audit,
             AppProperties properties,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            ObjectMapper objectMapper) {
         this.tables = tables;
         this.databases = databases;
         this.audit = audit;
         this.properties = properties;
         this.meters = meters;
+        this.objectMapper = objectMapper;
     }
 
     Applied apply(long userId, long connectionId, ApplyRequest request) {
@@ -113,17 +120,24 @@ class RecordApplyService {
     }
 
     private void auditRows(AuditEntry entry, List<Prepared> changes) {
-        int parts = (changes.size() - 1) / AUDIT_ROWS + 1;
-        for (int i = 0; i < parts; i++) {
-            List<Map<String, Object>> rows =
-                    changes.subList(i * AUDIT_ROWS, Math.min((i + 1) * AUDIT_ROWS, changes.size())).stream()
-                            .map(RecordApplyService::describe)
-                            .toList();
+        List<List<Map<String, Object>>> parts = new ArrayList<>();
+        int length = 0;
+        for (Prepared change : changes) {
+            Map<String, Object> row = describe(change);
+            int added = objectMapper.writeValueAsString(row).length() + 1;
+            if (parts.isEmpty() || parts.getLast().size() >= AUDIT_ROWS || length + added > AUDIT_LENGTH) {
+                parts.add(new ArrayList<>());
+                length = 0;
+            }
+            parts.getLast().add(row);
+            length += added;
+        }
+        for (int i = 0; i < parts.size(); i++) {
             audit.success(entry.with("created", count(changes, Operation.CREATE))
                     .with("updated", count(changes, Operation.UPDATE))
                     .with("deleted", count(changes, Operation.DELETE))
-                    .with("part", parts == 1 ? null : (i + 1) + "/" + parts)
-                    .with("rows", rows));
+                    .with("part", parts.size() == 1 ? null : (i + 1) + "/" + parts.size())
+                    .with("rows", parts.get(i)));
         }
     }
 

@@ -27,7 +27,8 @@ public final class Emails {
     }
 
     public static boolean isValid(String normalized) {
-        return normalized.length() <= 254 && normalized.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
+        return normalized.length() <= 254
+                && normalized.matches("[^\\s\\p{Cntrl}@]+@[^\\s\\p{Cntrl}@]+\\.[^\\s\\p{Cntrl}@]+");
     }
 
     /** 例: {@code taro@example.com} → {@code t***@example.com} */

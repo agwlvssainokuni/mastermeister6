@@ -49,8 +49,12 @@ public interface Dialect {
     /** いつも付けるパラメータ。利用者が指定したものより優先する。 */
     Map<String, String> fixedParameters();
 
-    /** 利用者が指定できないパラメータの名前（小文字）。ファイルの読み書きやクラスの読み込みにつながるもの。 */
-    Set<String> forbiddenParameters();
+    /**
+     * 利用者が指定できるパラメータの名前（小文字）。
+     *
+     * <p>ドライバーには、ファイルを読む・クラスを読み込む・SQL の読み方を変えるものが多く、版ごとに増える。そのため、許すものを並べる。
+     */
+    Set<String> allowedParameters();
 
     /** 接続を作ったときに1回だけ流す文。時刻の扱いを UTC にそろえる。 */
     String initialSql();

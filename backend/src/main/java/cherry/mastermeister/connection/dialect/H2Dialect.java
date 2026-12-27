@@ -47,20 +47,10 @@ public class H2Dialect implements Dialect {
         return Map.of();
     }
 
+    /** {@code MODE} は、引用符の意味を変えるため入れない。 */
     @Override
-    public Set<String> forbiddenParameters() {
-        return Set.of(
-                "init",
-                "trace_level_file",
-                "trace_level_system_out",
-                "database_event_listener",
-                "auto_server",
-                "script",
-                "authrealm",
-                "authenticator",
-                "cipher",
-                "ifexists",
-                "forbid_creation");
+    public Set<String> allowedParameters() {
+        return Set.of("lock_timeout");
     }
 
     @Override

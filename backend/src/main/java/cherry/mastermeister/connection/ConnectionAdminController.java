@@ -21,7 +21,6 @@ import cherry.mastermeister.connection.schema.SchemaImportService;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -133,7 +132,7 @@ class ConnectionAdminController {
     }
 
     @PostMapping("/reencrypt")
-    Map<String, Integer> reencrypt(@AuthenticationPrincipal LoginUser user) {
-        return Map.of("count", service.reencrypt(user.id()));
+    ConnectionService.Reencrypted reencrypt(@AuthenticationPrincipal LoginUser user) {
+        return service.reencrypt(user.id());
     }
 }

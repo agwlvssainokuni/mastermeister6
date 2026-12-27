@@ -76,7 +76,9 @@ public record ConnectionSettings(
             errors.add(new FieldError("type", FieldError.REQUIRED));
         }
         text(errors, "host", host, 255);
-        if (!host.isEmpty() && !HOST.matcher(host).matches()) {
+        if (!host.isEmpty()
+                && host.chars().noneMatch(Character::isISOControl)
+                && !HOST.matcher(host).matches()) {
             errors.add(new FieldError("host", FieldError.INVALID_CHARACTER));
         }
         if (port == null) {
@@ -86,11 +88,14 @@ public record ConnectionSettings(
         }
         text(errors, "database", database, 255);
         if (!database.isEmpty()
+                && database.chars().noneMatch(Character::isISOControl)
                 && type != null
                 && !type.dialect().databasePattern().matcher(database).matches()) {
             errors.add(new FieldError("database", FieldError.INVALID_CHARACTER));
         }
-        if (String.join("\n", schemas).length() > 2000) {
+        if (String.join("", schemas).chars().anyMatch(Character::isISOControl)) {
+            errors.add(new FieldError("schemas", FieldError.INVALID_CHARACTER));
+        } else if (String.join("\n", schemas).length() > 2000) {
             errors.add(new FieldError("schemas", FieldError.TOO_LONG));
         }
         if (String.join("\n", parameters).length() > 2000) {
@@ -114,15 +119,15 @@ public record ConnectionSettings(
             errors.add(new FieldError(field, FieldError.REQUIRED));
         } else if (value.length() > max) {
             errors.add(new FieldError(field, FieldError.TOO_LONG));
+        } else if (value.chars().anyMatch(Character::isISOControl)) {
+            errors.add(new FieldError(field, FieldError.INVALID_CHARACTER));
         }
     }
 
     private boolean isAllowed(String parameter) {
         var matcher = PARAMETER.matcher(parameter);
         return matcher.matches()
-                && !type.dialect()
-                        .forbiddenParameters()
-                        .contains(matcher.group(1).toLowerCase(Locale.ROOT));
+                && type.dialect().allowedParameters().contains(matcher.group(1).toLowerCase(Locale.ROOT));
     }
 
     @Override

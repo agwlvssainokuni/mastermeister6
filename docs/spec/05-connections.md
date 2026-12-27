@@ -15,7 +15,15 @@
 | 利用者・パスワード | パスワードは暗号化して保存し、どの API の応答にも出さない |
 | 状態 | 有効・無効 |
 
-- 追加のパラメータのうち、サーバーのファイルの読み書きやクラスの読み込みにつながるもの（例 `allowLoadLocalInfile`・`autoDeserialize`・`socketFactory`・H2 の `INIT`）は 400 で断ります。
+- 追加のパラメータは、下の表のものだけを使えます。ほかは 400 で断ります。ドライバーには、サーバーのファイルの読み書き・クラスの読み込み・SQL の読み方の変更につながるもの（例 `allowLoadLocalInfile`・`socketFactory`・H2 の `INIT` と `MODE`）が多く、版ごとに増えるためです。
+
+| 種類 | 使えるもの |
+|---|---|
+| PostgreSQL | `sslmode`・`sslrootcert`・`sslcert`・`sslkey`・`sslNegotiation`・`channelBinding`・`gssEncMode`・`tcpKeepAlive`・`socketTimeout`・`loginTimeout`・`prepareThreshold`・`preparedStatementCacheQueries`・`preparedStatementCacheSizeMiB`・`targetServerType` |
+| MySQL | `sslMode`・`tlsVersions`・`tlsCiphersuites`・`trustCertificateKeyStoreUrl`・`trustCertificateKeyStoreType`・`fallbackToSystemTrustStore`・`allowPublicKeyRetrieval`・`socketTimeout`・`tcpKeepAlive`・`useCompression`・`cachePrepStmts`・`prepStmtCacheSize`・`useServerPrepStmts` |
+| MariaDB | `sslMode`・`serverSslCert`・`enabledSslProtocolSuites`・`allowPublicKeyRetrieval`・`socketTimeout`・`tcpKeepAlive`・`useCompression`・`cachePrepStmts`・`prepStmtCacheSize`・`useServerPrepStmts` |
+| H2 | `LOCK_TIMEOUT` |
+
 - H2 は TCP のサーバーへの接続（`jdbc:h2:tcp:`）だけです。アプリの中で動くファイルやメモリの H2 は指定できません（サーバーの側にある `mem:名前` は使えます）。
 - 接続は消せません。使わなくなったら無効にします。無効にすると、利用者からは見えなくなり、画面だけでなく API でも使えません。権限・保存クエリ・履歴は残り、有効に戻せば元どおり使えます。
 
@@ -29,7 +37,7 @@
 
 - AES-256-GCM で暗号化し、`v1:{鍵の番号}:{IV}:{暗号文}` の形で保存します。
 - 新しく保存するときは、使用中の鍵（`MM_CREDENTIAL_ACTIVE_KEY`）で暗号化します。読むときは、保存された番号の鍵を使います。
-- 管理者は「すべて新しい鍵で暗号化し直す」を実行できます。接続の一覧に、それぞれが使っている鍵の番号を出します。前の鍵のままの接続があるときは、一覧の上でそのことを知らせます。
+- 管理者は「すべて新しい鍵で暗号化し直す」を実行できます。前の鍵が無くて読めない接続は、名前を知らせてそのままにし、ほかは進めます。接続の一覧に、それぞれが使っている鍵の番号を出します。前の鍵のままの接続があるときは、一覧の上でそのことを知らせます。
 - 鍵が無くて読めないときは `CREDENTIAL_UNREADABLE` を返し、パスワードの入れ直しで直せるようにします。
 
 **AC**

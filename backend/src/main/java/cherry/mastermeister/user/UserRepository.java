@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -29,6 +30,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmail(String email);
 
     boolean existsByAdminTrueAndSuspendedFalse();
+
+    /** ログイン・更新・失効を、利用者ごとに1つずつ行うための排他。ほかの行より先に取る */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> lockById(Long id);
+
+    /** ログインの世代を進める。前の世代のアクセストークンは、次の要求から使えない（AUT-015）。 */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update User u set u.sessionVersion = u.sessionVersion + 1 where u.id = :id")
+    int endSessions(Long id);
 
     List<User> findAllByOrderByDisplayNameAscIdAsc();
 

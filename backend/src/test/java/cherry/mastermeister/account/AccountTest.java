@@ -346,6 +346,7 @@ class AccountTest extends ApiTest {
     void 再設定すると_ロックが解け_すべての端末のログインが切れる() throws Exception {
         createUser("taro@example.com", false);
         Cookie before = loginCookie("taro@example.com", PASSWORD);
+        String accessBefore = tokenOf("taro@example.com");
         for (int i = 0; i < 5; i++) {
             login("taro@example.com", "wrong");
         }
@@ -365,6 +366,8 @@ class AccountTest extends ApiTest {
         assertThat(login("taro@example.com", NEW_PASSWORD)).hasStatusOk();
         assertThat(login("taro@example.com", PASSWORD)).hasStatus(401);
         assertThat(refresh(before)).hasStatus(401);
+        // 前の端末は、期限を待たずに、次の操作から使えない
+        assertThat(get("/api/me/preferences", accessBefore)).hasStatus(401);
         assertThat(reset(token, "another passphrase")).hasStatus(404);
         assertThat(audits()).contains("PASSWORD_RESET:SUCCESS", "PASSWORD_RESET:FAILURE:ALREADY_USED");
     }
@@ -464,6 +467,7 @@ class AccountTest extends ApiTest {
         assertThat(get("/api/me/preferences", read(changed, "$.accessToken"))).hasStatusOk();
         assertThat(refresh(changed.getResponse().getCookie("mm_refresh"))).hasStatusOk();
         assertThat(refresh(other)).hasStatus(401);
+        assertThat(get("/api/me/preferences", token)).hasStatus(401);
         assertThat(login("taro@example.com", NEW_PASSWORD)).hasStatusOk();
         assertThat(audits()).contains("PASSWORD_CHANGED:FAILURE:VALIDATION_FAILED", "PASSWORD_CHANGED:SUCCESS");
     }

@@ -26,6 +26,10 @@ public final class SearchText {
     private SearchText() {}
 
     public static Predicate contains(CriteriaBuilder builder, Expression<String> column, String text) {
+        if (text.indexOf('\0') >= 0) {
+            // PostgreSQL は、この文字を値として受け付けない
+            return builder.disjunction();
+        }
         String escaped = text.strip()
                 .toLowerCase(Locale.ROOT)
                 .replace("!", "!!")

@@ -59,6 +59,10 @@ public record AppProperties(
         return value != null && value.isPositive();
     }
 
+    private static boolean minutes(Duration value) {
+        return value != null && value.toMinutes() >= 1;
+    }
+
     private static byte[] base64(String value, String name) {
         try {
             return Base64.getDecoder().decode(value.strip());
@@ -105,8 +109,8 @@ public record AppProperties(
     public record Account(Duration invitationValidity, Duration passwordResetValidity) {
 
         public Account {
-            require(positive(invitationValidity), "MM_INVITATION_VALIDITY は 0 より長くしてください");
-            require(positive(passwordResetValidity), "MM_PASSWORD_RESET_VALIDITY は 0 より長くしてください");
+            require(minutes(invitationValidity), "MM_INVITATION_VALIDITY は 1 分以上にしてください");
+            require(minutes(passwordResetValidity), "MM_PASSWORD_RESET_VALIDITY は 1 分以上にしてください");
         }
     }
 

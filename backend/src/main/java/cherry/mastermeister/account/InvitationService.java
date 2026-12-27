@@ -28,6 +28,7 @@ import cherry.mastermeister.common.web.PageView;
 import cherry.mastermeister.mail.Durations;
 import cherry.mastermeister.mail.MailService;
 import cherry.mastermeister.mail.MailTemplate;
+import cherry.mastermeister.user.Emails;
 import cherry.mastermeister.user.User;
 import cherry.mastermeister.user.UserInput;
 import cherry.mastermeister.user.UserRepository;
@@ -113,6 +114,12 @@ class InvitationService {
 
     /** @return メールを送れたか */
     boolean invite(String rawEmail, String language, Long actorUserId) {
+        AuditEntry entry =
+                AuditEntry.of(AuditType.INVITATION_ISSUED, actorUserId).target(Emails.normalize(rawEmail));
+        return audit.recordFailure(entry, () -> issue(rawEmail, language, actorUserId));
+    }
+
+    private boolean issue(String rawEmail, String language, Long actorUserId) {
         List<FieldError> errors = new ArrayList<>();
         String email = UserInput.email(rawEmail, errors);
         UserInput.choice("language", language, UserInput.LANGUAGES, errors);
@@ -148,11 +155,15 @@ class InvitationService {
     }
 
     boolean resend(Long id, Long actorUserId) {
-        mail.requireConfigured();
         return send(transaction.execute(status -> {
-            Invitation invitation = requirePending(id);
-            audit.success(
-                    AuditEntry.of(AuditType.INVITATION_RESENT, actorUserId).target(invitation.getEmail()));
+            Invitation invitation = require(id);
+            AuditEntry entry =
+                    AuditEntry.of(AuditType.INVITATION_RESENT, actorUserId).target(invitation.getEmail());
+            audit.recordFailure(entry, () -> {
+                mail.requireConfigured();
+                requirePending(invitation);
+            });
+            audit.success(entry);
             return renew(invitation, actorUserId);
         }));
     }
@@ -186,16 +197,21 @@ class InvitationService {
 
     @Transactional
     void cancel(Long id, Long actorUserId) {
-        Invitation invitation = requirePending(id);
+        Invitation invitation = require(id);
+        AuditEntry entry =
+                AuditEntry.of(AuditType.INVITATION_CANCELLED, actorUserId).target(invitation.getEmail());
+        audit.recordFailure(entry, () -> requirePending(invitation));
         invitation.close(Status.CANCELLED);
-        audit.success(AuditEntry.of(AuditType.INVITATION_CANCELLED, actorUserId).target(invitation.getEmail()));
+        audit.success(entry);
     }
 
-    private Invitation requirePending(Long id) {
-        Invitation invitation = repository.lockById(id).orElseThrow(ApiException::notFound);
+    private Invitation require(Long id) {
+        return repository.lockById(id).orElseThrow(ApiException::notFound);
+    }
+
+    private static void requirePending(Invitation invitation) {
         if (invitation.getStatus() != Status.PENDING) {
             throw ApiException.conflict("NOT_PENDING");
         }
-        return invitation;
     }
 }

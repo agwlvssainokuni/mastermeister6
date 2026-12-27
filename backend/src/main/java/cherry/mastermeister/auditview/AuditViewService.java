@@ -21,17 +21,13 @@ import cherry.mastermeister.audit.AuditType;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.persistence.SearchText;
 import cherry.mastermeister.common.web.PageView;
-import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.TargetConnectionRepository;
-import cherry.mastermeister.user.User;
 import cherry.mastermeister.user.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -54,7 +50,7 @@ class AuditViewService {
             String target,
             Integer page) {}
 
-    /** @param actor 操作した人。分からなければ null */
+    /** @param actor 操作した人の、そのときの名前。分からなければ null */
     record AuditRow(
             long id,
             Instant occurredAt,
@@ -122,15 +118,14 @@ class AuditViewService {
                 PageView.request(
                         filter.page() == null ? 1 : filter.page(),
                         Sort.by("occurredAt", "id").descending()));
-        Names names = names(found.getContent());
-        return PageView.of(found, names::row);
+        return PageView.of(found, AuditViewService::row);
     }
 
     @Transactional(readOnly = true)
     AuditDetail get(long id) {
         AuditEvent event = events.findById(id).orElseThrow(ApiException::notFound);
         return new AuditDetail(
-                names(List.of(event)).row(event),
+                row(event),
                 event.getDetail() == null ? Map.of() : objectMapper.readValue(event.getDetail(), DETAIL),
                 event.getTraceId());
     }
@@ -141,49 +136,22 @@ class AuditViewService {
         return new Options(
                 List.of(AuditType.values()),
                 users.findAllByOrderByDisplayNameAscIdAsc().stream()
-                        .map(user -> new Choice(user.getId(), nameOf(user)))
+                        .map(user -> new Choice(user.getId(), user.label()))
                         .toList(),
                 connections.findAllByOrderByNameAsc().stream()
                         .map(connection -> new Choice(connection.getId(), connection.getName()))
                         .toList());
     }
 
-    private static String nameOf(User user) {
-        return user.getDisplayName().equals(user.getEmail())
-                ? user.getEmail()
-                : user.getDisplayName() + " (" + user.getEmail() + ")";
-    }
-
-    private Names names(List<AuditEvent> found) {
-        return new Names(
-                users
-                        .findAllById(found.stream()
-                                .map(AuditEvent::getActorUserId)
-                                .filter(Objects::nonNull)
-                                .collect(Collectors.toSet()))
-                        .stream()
-                        .collect(Collectors.toMap(User::getId, AuditViewService::nameOf)),
-                connections
-                        .findAllById(found.stream()
-                                .map(AuditEvent::getConnectionId)
-                                .filter(Objects::nonNull)
-                                .collect(Collectors.toSet()))
-                        .stream()
-                        .collect(Collectors.toMap(TargetConnection::getId, TargetConnection::getName)));
-    }
-
-    private record Names(Map<Long, String> users, Map<Long, String> connections) {
-
-        private AuditRow row(AuditEvent event) {
-            return new AuditRow(
-                    event.getId(),
-                    event.getOccurredAt(),
-                    event.getType(),
-                    event.getResult(),
-                    event.getReason(),
-                    event.getActorUserId() == null ? null : users.get(event.getActorUserId()),
-                    event.getConnectionId() == null ? null : connections.get(event.getConnectionId()),
-                    event.getTarget());
-        }
+    private static AuditRow row(AuditEvent event) {
+        return new AuditRow(
+                event.getId(),
+                event.getOccurredAt(),
+                event.getType(),
+                event.getResult(),
+                event.getReason(),
+                event.getActorName(),
+                event.getConnectionName(),
+                event.getTarget());
     }
 }

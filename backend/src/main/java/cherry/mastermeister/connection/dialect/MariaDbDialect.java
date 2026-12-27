@@ -51,16 +51,17 @@ public class MariaDbDialect extends MySqlDialect {
     }
 
     @Override
-    public Set<String> forbiddenParameters() {
+    public Set<String> allowedParameters() {
         return Set.of(
-                "allowlocalinfile",
-                "socketfactory",
-                "tlssockettype",
-                "credentialtype",
-                "restrictedauth",
-                "allowmultiqueries",
-                "poolname",
-                "initsql",
-                "sessionvariables");
+                "sslmode",
+                "serversslcert",
+                "enabledsslprotocolsuites",
+                "allowpublickeyretrieval",
+                "sockettimeout",
+                "tcpkeepalive",
+                "usecompression",
+                "cacheprepstmts",
+                "prepstmtcachesize",
+                "useserverprepstmts");
     }
 }

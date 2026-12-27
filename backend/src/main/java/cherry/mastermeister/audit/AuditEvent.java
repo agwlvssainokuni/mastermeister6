@@ -59,10 +59,16 @@ public class AuditEvent {
     @Column(updatable = false)
     private Long connectionId;
 
-    @Column(updatable = false, length = 1000)
+    @Column(updatable = false, length = 400)
+    private String actorName;
+
+    @Column(updatable = false, length = 100)
+    private String connectionName;
+
+    @Column(updatable = false, length = AuditService.MAX_TARGET)
     private String target;
 
-    @Column(updatable = false, length = 1_000_000)
+    @Column(updatable = false, length = AuditService.MAX_DETAIL)
     private String detail;
 
     @Column(updatable = false, length = 64)
@@ -70,12 +76,22 @@ public class AuditEvent {
 
     protected AuditEvent() {}
 
-    AuditEvent(AuditEntry entry, Result result, String reason, String detail, Instant occurredAt, String traceId) {
+    AuditEvent(
+            AuditEntry entry,
+            Result result,
+            String reason,
+            String actorName,
+            String connectionName,
+            String detail,
+            Instant occurredAt,
+            String traceId) {
         this.type = entry.type();
         this.result = result;
         this.reason = reason;
         this.actorUserId = entry.actorUserId();
+        this.actorName = actorName;
         this.connectionId = entry.connectionId();
+        this.connectionName = connectionName;
         this.target = entry.target();
         this.detail = detail;
         this.occurredAt = occurredAt;
@@ -108,6 +124,16 @@ public class AuditEvent {
 
     public Long getConnectionId() {
         return connectionId;
+    }
+
+    /** 起きた時点の、操作した人の名前 */
+    public String getActorName() {
+        return actorName;
+    }
+
+    /** 起きた時点の、接続の名前 */
+    public String getConnectionName() {
+        return connectionName;
     }
 
     public String getTarget() {

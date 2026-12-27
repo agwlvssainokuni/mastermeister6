@@ -73,7 +73,8 @@ class LoginService {
     /** @return ログインできなければ空。理由は監査にだけ残す */
     Optional<TokenService.Issued> login(String email, String password) {
         String normalized = Emails.normalize(email);
-        Optional<User> found = users.findByEmail(normalized);
+        // 形の正しくないものは、内部DB によっては検索もできない（NUL など）
+        Optional<User> found = Emails.isValid(normalized) ? users.findByEmail(normalized) : Optional.empty();
         // 照合は時間がかかるため、内部DB のトランザクションの外で行う
         boolean matched =
                 passwords.matches(password, found.map(User::getPasswordHash).orElse(null));
@@ -93,19 +94,27 @@ class LoginService {
             }
             return Optional.empty();
         }
-        TokenService.Issued issued = transaction.execute(status -> {
-            User user = users.findById(userId).orElseThrow();
-            user.setLastLoginAt(clock.instant());
-            return tokens.issue(user);
-        });
+        Optional<TokenService.Issued> issued = transaction.execute(status -> users.lockById(userId)
+                // 照合している間に、パスワードが変わるか、止められた
+                .filter(user -> user.getPasswordHash().equals(found.get().getPasswordHash()) && !user.isSuspended())
+                .map(user -> {
+                    user.setLastLoginAt(clock.instant());
+                    return tokens.issue(user);
+                }));
+        if (issued.isEmpty()) {
+            audit.failure(entry, Outcome.PASSWORD_MISMATCH.name());
+            return issued;
+        }
         audit.success(entry);
-        return Optional.of(issued);
+        return issued;
     }
 
     private Outcome judge(Long userId, boolean matched) {
+        // 初めてのログインが重なっても1行だけ作るよう、先に利用者を排他する
+        User user = users.lockById(userId).orElseThrow();
         Instant now = clock.instant();
         LoginAttempt attempt = attempts.lockByUserId(userId).orElseGet(() -> attempts.save(new LoginAttempt(userId)));
-        if (users.findById(userId).orElseThrow().isSuspended()) {
+        if (user.isSuspended()) {
             return Outcome.SUSPENDED;
         }
         if (attempt.isLocked(now)) {
