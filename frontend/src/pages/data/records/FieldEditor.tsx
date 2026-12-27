@@ -20,7 +20,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDefinition } from '../../../api/types'
 import { labelText } from '../../../components/labels'
-import { fromInput, inputTypeOf, toInput } from './input'
+import { fromInput, inputTypeOf, toInput } from '../../../components/input'
 
 export interface FieldEditorProps {
   column: ColumnDefinition

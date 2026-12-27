@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest'
-import { isComplete, operatorsOf, readFilter, writeFilter, type Filter } from './filter'
+import { operatorsOf } from '../../../components/operators'
+import { isComplete, readFilter, writeFilter, type Filter } from './filter'
 
 const FILTER: Filter = {
   conditions: [

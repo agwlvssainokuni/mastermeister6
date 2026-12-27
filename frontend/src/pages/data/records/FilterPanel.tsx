@@ -22,8 +22,9 @@ import type { ColumnDefinition } from '../../../api/types'
 import { labelText } from '../../../components/labels'
 import { fieldText } from '../../../components/problemText'
 import { formatValue } from '../../../components/value'
-import { isComplete, operatorsOf, valueCount, type Condition, type Filter, type Operator } from './filter'
-import { fromInput, inputTypeOf, toInput } from './input'
+import { operatorsOf, valueCount, type Operator } from '../../../components/operators'
+import { isComplete, type Condition, type Filter } from './filter'
+import { fromInput, inputTypeOf, toInput } from '../../../components/input'
 
 export interface FilterPanelProps {
   columns: ColumnDefinition[]

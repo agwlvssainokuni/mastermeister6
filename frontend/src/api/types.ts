@@ -13,7 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { Operator } from '../components/operators'
 import type { Language } from '../i18n'
+import type { Problem } from './problem'
 
 export interface PublicSettings {
   passwordMinLength: number
@@ -383,4 +385,146 @@ export interface CustomizationPreview {
   removed: number
   unchanged: number
   changes: { kind: 'ADDED' | 'CHANGED' | 'REMOVED'; table: string; columns: string[] }[]
+}
+
+// ---- クエリ（QRY）
+
+export interface QueryParameter {
+  name: string
+  type: ValueType
+  /** IN に使う並びか */
+  multiple: boolean
+  /** null なら NULL */
+  value: string | null
+  values: string[] | null
+}
+
+export interface QueryResult {
+  /** 続きのページと CSV を求めるときの番号 */
+  executionId: number
+  columns: { name: string; valueType: ValueType }[]
+  rows: (string | null)[][]
+  page: number
+  size: number
+  hasNext: boolean
+  /** 見られる行数の上限に届いたか */
+  limited: boolean
+  elapsedMillis: number
+}
+
+/** 書いている途中の SQL を調べた結果 */
+export interface Inspection {
+  parameters: { name: string; type: ValueType; multiple: boolean }[]
+  problem: Problem | null
+}
+
+export interface SavedQuery {
+  id: number
+  name: string
+  description: string | null
+  sql: string
+  parameters: QueryParameter[]
+  visibility: 'PUBLIC' | 'PRIVATE'
+  connectionId: number
+  connectionName: string
+  ownerName: string
+  mine: boolean
+  retired: boolean
+  updatedAt: string
+  executionCount: number
+  lastExecutedAt: string | null
+}
+
+export interface QueryExecution {
+  id: number
+  executedAt: string
+  userId: number
+  userName: string
+  connectionId: number
+  connectionName: string
+  schema: string
+  sql: string
+  parameters: QueryParameter[]
+  savedQueryId: number | null
+  savedQueryName: string | null
+  /** SUCCESS か、エラー応答の code */
+  result: string
+  rowCount: number | null
+  moreRows: boolean
+  elapsedMillis: number
+}
+
+export interface HistoryOptions {
+  connections: { id: number; name: string }[]
+  schemas: string[]
+  users: { id: number; name: string }[]
+}
+
+export interface BuilderTable {
+  name: string
+  label: Label | null
+  remarks: string | null
+  /** 全列を読めるか。読めなければ、クエリでは使えない */
+  available: boolean
+  columns: { name: string; label: Label | null; remarks: string | null; valueType: ValueType }[]
+  foreignKeys: { columns: string[]; refTable: string; refColumns: string[] }[]
+}
+
+/** 列を、テーブルの別名と名前で指すもの */
+export interface ColumnRef {
+  alias: string
+  column: string
+}
+
+export type Aggregate = 'COUNT' | 'SUM' | 'AVG' | 'MIN' | 'MAX'
+export type JoinKind = 'INNER' | 'LEFT' | 'RIGHT'
+
+/** 列か、列の集計。COUNT(*) では column が null */
+export interface Term {
+  function: Aggregate | null
+  distinct: boolean
+  column: ColumnRef | null
+}
+
+export interface Operand {
+  /** text が、値ではなくパラメータの名前か */
+  parameter: boolean
+  text: string
+}
+
+export interface QuerySource {
+  table: string
+  alias: string
+  /** はじめのテーブルでは null */
+  join: JoinKind | null
+  on: { left: ColumnRef | null; right: ColumnRef | null }[]
+}
+
+export interface QueryItem {
+  term: Term
+  label: string | null
+}
+
+export interface QueryCondition {
+  term: Term
+  operator: Operator
+  values: Operand[]
+}
+
+export interface QueryOrder {
+  term: Term
+  descending: boolean
+}
+
+/** ビルダーで組み立てた内容（QRY-020） */
+export interface QueryModel {
+  tables: QuerySource[]
+  distinct: boolean
+  columns: QueryItem[]
+  where: QueryCondition[]
+  groupBy: ColumnRef[]
+  having: QueryCondition[]
+  orderBy: QueryOrder[]
+  limit: number | null
+  offset: number | null
 }

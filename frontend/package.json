@@ -9,7 +9,6 @@
   },
   "scripts": {
     "dev": "vite",
-    "mock": "vite --open /mock.html",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

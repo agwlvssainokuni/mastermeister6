@@ -77,8 +77,8 @@ common ← connection（接続・取込・方言） ← permission（グルー�
 | `MM_CSV_MAX_IMPORT_SIZE` | `5MB` | 取り込む CSV の大きさ（1KB〜100MB） |
 | `MM_TARGET_STATEMENT_TIMEOUT` | `30s` | 対象DB の文1つの待ちの上限 |
 | `MM_TARGET_POOL_SIZE` | `5` | 接続1つあたりのプールの大きさ |
-| `MM_QUERY_MAX_ROWS` | `10000` | クエリの結果で見られる行数 |
-| `MM_QUERY_EXTRA_FUNCTIONS` | 空 | クエリで追加で使える関数の名前（コンマ区切り） |
+| `MM_QUERY_MAX_ROWS` | `10000` | クエリの結果で見られる行数（50〜1,000,000） |
+| `MM_QUERY_EXTRA_FUNCTIONS` | 空 | クエリで追加で使える関数の名前（コンマ区切り。例 `my_func,sales.report`） |
 | `MM_OTLP_ENDPOINT` | 空 | OpenTelemetry の送り先。空なら送らない |
 | `MM_AUTH_REQUESTS_PER_MINUTE` | `20` | ログインなしで使える API の、接続元ごとの1分の回数 |
 | `MM_FORWARD_HEADERS_STRATEGY` | `none` | 中継のサーバーが付ける転送元のヘッダーを使うか。使うなら `native` |

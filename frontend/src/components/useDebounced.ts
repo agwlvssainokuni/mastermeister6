@@ -13,7 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { useEffect, useState } from 'react'
 
-.tables-search {
-  max-width: 420px;
+/** 変わり続けている間は待ち、止まってから新しい値を返す。 */
+export function useDebounced<T>(value: T, delay = 400): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return settled
 }

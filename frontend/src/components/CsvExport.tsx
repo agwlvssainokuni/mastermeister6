@@ -14,39 +14,39 @@
  * limitations under the License.
  */
 import { Button, Checkbox, Modal } from 'make-you-chic-ui'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { download } from '../../../api/client'
-import { ErrorAlert } from '../../../components/Status'
-import { useSubmit } from '../../../components/useSubmit'
+import { download } from '../api/client'
+import { ErrorAlert } from './Status'
+import { useSubmit } from './useSubmit'
 
 export interface CsvExportProps {
   path: string
-  /** 今の絞り込みと並びを含む、要求の本文 */
+  /** 絞り込みなど、要求の本文に足すもの */
   query: Record<string, unknown>
-  table: string
-  total: number
-  /** 未反映の変更があるか */
-  pending: boolean
+  /** ファイルの名前の、日時より前 */
+  name: string
+  /** 何を出力するかの説明 */
+  children: ReactNode
   onClose: () => void
 }
 
 const two = (value: number) => String(value).padStart(2, '0')
 
 /** 例: orders-20261227-0930.csv */
-export function csvName(table: string, now: Date): string {
+export function csvName(name: string, now: Date): string {
   const date = `${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}`
-  return `${table}-${date}-${two(now.getHours())}${two(now.getMinutes())}.csv`
+  return `${name}-${date}-${two(now.getHours())}${two(now.getMinutes())}.csv`
 }
 
-/** 今の絞り込みの全件を CSV に出力する（REC-040）。 */
+/** CSV に出力する（REC-040・QRY-002）。 */
 export function CsvExport(props: CsvExportProps) {
   const { t } = useTranslation()
   const [guardFormulas, setGuardFormulas] = useState(false)
   const { running, error, run } = useSubmit()
   const save = async () => {
     const done = await run(() =>
-      download(props.path, csvName(props.table, new Date()), { ...props.query, guardFormulas }),
+      download(props.path, csvName(props.name, new Date()), { ...props.query, guardFormulas }),
     )
     if (done) props.onClose()
   }
@@ -60,8 +60,7 @@ export function CsvExport(props: CsvExportProps) {
     >
       <div className="stack">
         {error && <ErrorAlert error={error} />}
-        <p>{t('records.exportText', { n: props.total.toLocaleString() })}</p>
-        {props.pending && <p>{t('records.exportPending')}</p>}
+        {props.children}
         <Checkbox label={t('records.guardFormulas')} checked={guardFormulas} onChange={setGuardFormulas} />
         <p className="muted">{t('records.guardFormulasHelp')}</p>
       </div>

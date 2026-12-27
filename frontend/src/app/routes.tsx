@@ -28,6 +28,9 @@ import { LoginPage } from '../pages/LoginPage'
 import { LogoutPage } from '../pages/LogoutPage'
 import { PasswordPage } from '../pages/me/PasswordPage'
 import { PreferencesPage } from '../pages/me/PreferencesPage'
+import { HistoryPage } from '../pages/query/HistoryPage'
+import { QueryPage } from '../pages/query/QueryPage'
+import { SavedQueriesPage } from '../pages/query/SavedQueriesPage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { ResetPasswordPage, ResetRequestPage } from '../pages/ResetPages'
 import { CrashPage, NotFoundPage } from '../pages/StatusPages'
@@ -60,6 +63,9 @@ export const routes: RouteObject[] = [
               { path: '/c/:connectionId/data', element: <TablesPage /> },
               { path: '/c/:connectionId/data/table', element: <RecordsPage /> },
               { path: '/c/:connectionId/data/structure', element: <StructurePage /> },
+              { path: '/c/:connectionId/query', element: <QueryPage /> },
+              { path: '/c/:connectionId/saved-queries', element: <SavedQueriesPage /> },
+              { path: '/c/:connectionId/history', element: <HistoryPage /> },
               {
                 path: '/admin',
                 element: <AdminOnly />,

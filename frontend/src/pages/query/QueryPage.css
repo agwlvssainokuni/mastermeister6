@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 .query-layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(260px, 1fr);
@@ -21,7 +20,7 @@
   align-items: start;
 }
 
-@media (max-width: 1100px) {
+@media (width <= 1100px) {
   .query-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -40,49 +39,64 @@
 .query-items {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   padding-top: var(--space-3);
 }
 
 .query-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-/* 1項目を1行に収める。欄の幅は役割ごとに決める */
-.query-cell {
+.query-item-fields {
+  display: flex;
   flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
 }
 
-.query-cell--name {
-  flex: 1.4 1 0;
+.query-item-problem {
+  flex: 1 0 100%;
+  color: var(--color-danger-text);
+  font-size: var(--font-size-sm);
+}
+
+/* 欄の幅は役割ごとに決める */
+.query-cell {
+  flex: 1 1 130px;
+  min-width: 0;
 }
 
 .query-cell--fn {
-  flex: 0 0 116px;
-}
-
-.query-cell--join {
   flex: 0 0 142px;
 }
 
-.query-cell--alias {
-  flex: 0 0 48px;
+.query-cell--operator {
+  flex: 0 0 122px;
 }
 
-.query-cell--free {
-  flex: 2 1 0;
+.query-cell--alias {
+  flex: 0 0 72px;
+}
+
+.query-cell--kind {
+  flex: 0 0 152px;
 }
 
 .query-cell .mycui-text-input {
-  box-sizing: border-box;
   width: 100%;
 }
 
-.query-item--add {
-  flex-wrap: wrap;
+.query-on {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: calc(142px + var(--space-2));
 }
 
 .query-item-caption {
@@ -111,12 +125,30 @@
   font-size: var(--font-size-sm);
   line-height: 1.7;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.query-sql--short {
+  display: -webkit-box;
+  max-width: 480px;
+  overflow: hidden;
+  padding: 0;
+  background: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .query-sql-editor textarea {
   font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
   font-size: var(--font-size-sm);
   line-height: 1.7;
+}
+
+.query-message {
+  margin-top: var(--space-1);
+  font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .query-run-bar {
@@ -128,8 +160,36 @@
 
 .query-params {
   display: grid;
-  grid-template-columns: auto 130px minmax(160px, 260px);
+  grid-template-columns: auto 150px auto minmax(180px, 320px) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   width: fit-content;
+}
+
+.query-params-problem {
+  grid-column: 4 / -1;
+  color: var(--color-danger-text);
+  font-size: var(--font-size-sm);
+}
+
+.query-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.query-result-head h2 {
+  margin: 0;
+}
+
+.query-result-head > :last-child {
+  margin-left: auto;
+}
+
+.query-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
 }

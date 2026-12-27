@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest'
-import type { ColumnDefinition, ValueType, Widget } from '../../../api/types'
+import type { ColumnDefinition, ValueType, Widget } from '../api/types'
 import { fromInput, inputTypeOf, toInput } from './input'
 
 const column = (valueType: ValueType, widget: Widget) => ({ valueType, widget }) as ColumnDefinition

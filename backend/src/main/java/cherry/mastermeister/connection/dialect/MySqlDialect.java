@@ -139,8 +139,10 @@ public class MySqlDialect implements Dialect {
 
     @Override
     public void switchSchema(Connection connection, String schema) throws SQLException {
-        // setSchema は既定の設定では何もしない
-        connection.setCatalog(schema);
+        // setSchema は既定の設定では何もしない。setCatalog は、サーバーの設定によっては、今は使えない引用符で名前を囲む
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("USE " + quote(schema));
+        }
     }
 
     /**

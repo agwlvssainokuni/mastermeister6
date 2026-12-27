@@ -52,8 +52,8 @@
 | `CONFLICT` | 409 | 今の状態ではできない（`reason` に理由） |
 | `REVISION_CHANGED` | 409 | 確認した後に内容が変わった |
 | `CHANGES_REJECTED` | 409 | 変更を反映できない（`rowErrors` に行ごとの理由） |
-| `SQL_REJECTED` | 400 | 実行できない SQL（`reason` に理由） |
-| `SQL_FAILED` | 400 | 対象DB が SQL の誤りを返した |
+| `SQL_REJECTED` | 400 | 実行できない SQL（`reason` に理由、`token`・`line`・`column` に場所） |
+| `SQL_FAILED` | 400 | 対象DB が SQL の誤りを返した（クエリでは `databaseMessage` に文言） |
 | `TARGET_DB_UNAVAILABLE` | 503 | 対象DB につながらない、または混んでいる |
 | `TARGET_DB_TIMEOUT` | 504 | 対象DB の時間切れ |
 | `TARGET_DB_MISMATCH` | 409 | 取り込んだ構造と対象DB が合わない（取り込み直しが要る） |

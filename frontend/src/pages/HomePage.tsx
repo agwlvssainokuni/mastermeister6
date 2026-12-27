@@ -73,6 +73,19 @@ export function HomePage() {
                   icon: 'table',
                   text: t('home.dataText'),
                 },
+                { path: `/c/${current.id}/query`, title: t('query.title'), icon: 'search', text: t('home.queryText') },
+                {
+                  path: `/c/${current.id}/saved-queries`,
+                  title: t('saved.title'),
+                  icon: 'folder',
+                  text: t('home.savedText'),
+                },
+                {
+                  path: `/c/${current.id}/history`,
+                  title: t('history.title'),
+                  icon: 'list',
+                  text: t('home.historyText'),
+                },
               ]}
             />
           )

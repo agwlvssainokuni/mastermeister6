@@ -69,7 +69,14 @@ export function Shell() {
   })
 
   const business = [item('/', t('home.title'), 'home')]
-  if (current) business.push(item(`/c/${current.id}/data`, t('tables.title'), 'table'))
+  if (current) {
+    business.push(
+      item(`/c/${current.id}/data`, t('tables.title'), 'table'),
+      item(`/c/${current.id}/query`, t('query.title'), 'search'),
+      item(`/c/${current.id}/saved-queries`, t('saved.title'), 'folder'),
+      item(`/c/${current.id}/history`, t('history.title'), 'list'),
+    )
+  }
   const sections: SidebarNavSection[] = [{ id: 'business', heading: t('shell.business'), items: business }]
   if (user.admin) {
     sections.push({

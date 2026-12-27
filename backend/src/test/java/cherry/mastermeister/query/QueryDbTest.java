@@ -129,7 +129,9 @@ abstract class QueryDbTest extends ApiTest {
 
     private Object rows(String sql, Object... parameters) {
         MvcTestResult result = run(sql, parameters);
-        assertThat(result).as(sql + " " + body(result)).hasStatusOk();
+        assertThat(result.getResponse().getStatus())
+                .as(sql + " " + body(result))
+                .isEqualTo(200);
         return value(result, "$.rows");
     }
 
@@ -353,6 +355,24 @@ abstract class QueryDbTest extends ApiTest {
                     .isEqualTo("1");
         } finally {
             target.execute("DROP FUNCTION \"sales\".\"q_write\"" + (type() == DbType.POSTGRESQL ? "()" : ""));
+        }
+    }
+
+    @Test
+    void 引用符の設定が違うサーバーでも_確かめたときと同じ読み方で実行する() {
+        assumeTrue(type().dialect().catalogIsSchema());
+        String mode = target.queryString("SELECT @@GLOBAL.sql_mode");
+        target.execute("SET GLOBAL sql_mode = 'ANSI,NO_BACKSLASH_ESCAPES'");
+        try {
+            // 設定は、新しくつないだ接続から効く
+            connectionId = connect("別の設定");
+            Long userId = users.findByEmail("taro@example.com").orElseThrow().getId();
+            grant(connectionId, userId, "PRIMARY", "READ", "sales", null, null);
+
+            assertThat(rows("SELECT \"it's\", 'a\\'b', \"x\\\"y\", [id] FROM [orders] WHERE [id] = 1"))
+                    .isEqualTo(List.of(List.of("it's", "a'b", "x\"y", "1")));
+        } finally {
+            target.execute("SET GLOBAL sql_mode = '" + mode + "'");
         }
     }
 

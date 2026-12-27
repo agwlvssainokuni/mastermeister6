@@ -56,6 +56,11 @@ export interface Problem {
   rowErrors?: RowError[]
   /** 使えない SQL の、どこのことか */
   token?: string
+  /** SQL の誤りの位置（1 から） */
+  line?: number
+  column?: number
+  /** 自分が書いた SQL について、対象DB が返した文言 */
+  databaseMessage?: string
 }
 
 /** 応答が届かなかったときの code。文言は画面が持つ */

@@ -23,6 +23,7 @@ import { toApiError, type ApiError } from '../../../api/problem'
 import type { CsvImported, Row, RowPage, RowValues, TableDefinition } from '../../../api/types'
 import { useApi } from '../../../api/useApi'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
+import { CsvExport } from '../../../components/CsvExport'
 import type { DataGridSort } from '../../../components/DataGrid'
 import { labelText } from '../../../components/labels'
 import { LeaveGuard } from '../../../components/LeaveGuard'
@@ -33,7 +34,6 @@ import { NotFoundPage } from '../../StatusPages'
 import { structurePath } from '../TablesPage'
 import { ChangeList } from './ChangeList'
 import { ConflictDialog } from './ConflictDialog'
-import { CsvExport } from './CsvExport'
 import { CsvImport } from './CsvImport'
 import { countOf, isBaseRow, NO_EDITS, reduceEdits, rowId, toChanges, type BaseRow } from './edits'
 import { readFilter, writeFilter, type Filter } from './filter'
@@ -442,14 +442,10 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
         />
       )}
       {dialog === 'export' && rows.latest && (
-        <CsvExport
-          path={`${base}/export`}
-          query={query}
-          table={table}
-          total={rows.latest.total}
-          pending={count > 0}
-          onClose={() => setDialog(null)}
-        />
+        <CsvExport path={`${base}/export`} query={query} name={table} onClose={() => setDialog(null)}>
+          <p>{t('records.exportText', { n: rows.latest.total.toLocaleString() })}</p>
+          {count > 0 && <p>{t('records.exportPending')}</p>}
+        </CsvExport>
       )}
       {dialog === 'import' && (
         <CsvImport
