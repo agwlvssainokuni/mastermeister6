@@ -41,6 +41,12 @@ const REASONS = new Set([
   'UNKNOWN_FIELD',
   'UNSUPPORTED_VERSION',
   'NOT_FOUND',
+  'REFERENCE_NOT_FOUND',
+  'REFERENCED',
+  'VALUE_REJECTED',
+  'DENIED_BY_DATABASE',
+  'ROW_NOT_FOUND',
+  'ROW_CHANGED',
 ] as const)
 type Reason = typeof REASONS extends Set<infer R> ? R : never
 

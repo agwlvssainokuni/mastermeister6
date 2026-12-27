@@ -50,14 +50,14 @@ test('接続を登録して、取り込んで、権限を付けると、行を�
 
   // 取り込む
   await page.getByRole('button', { name: '取り込む' }).click()
-  await expect(dialog.getByText('テーブル 2 件・列 8 件を取り込みました。')).toBeVisible()
+  await expect(dialog.getByText('テーブル 3 件・列 17 件を取り込みました。')).toBeVisible()
   await expectAccessible(page)
   await dialog.getByRole('button', { name: '権限を付ける' }).click()
 
   // 自分に権限を付ける
   await page.getByLabel('だれの権限か').selectOption({ label: `利用者: ${ADMIN.email}` })
   await page.getByLabel('sales の設定', { exact: true }).selectOption('READ')
-  await expect(page.getByText('スキーマ「sales」の設定')).toHaveCount(2)
+  await expect(page.getByText('スキーマ「sales」の設定')).toHaveCount(3)
   await page.getByRole('button', { name: 'sales.customers を開閉' }).click()
   await page.getByLabel('sales.customers.phone の設定').selectOption('NONE')
   await expect(page.getByRole('row', { name: /phone/ }).getByText('この行の設定')).toBeVisible()

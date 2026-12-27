@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest'
-import { formatInstant, formatValue } from './value'
+import { formatInstant, formatValue, toInstant } from './value'
 
 it.each([
   ['2026-12-27T00:30:00Z', 'Asia/Tokyo', '2026-12-27 09:30:00'],
@@ -29,4 +29,36 @@ it.each([
 it('時差の無い日時は、DB の値のまま出す', () => {
   expect(formatValue('2026-12-27T09:30:00.5', 'DATETIME', 'America/New_York')).toBe('2026-12-27 09:30:00.5')
   expect(formatValue('9223372036854775807', 'INTEGER', 'UTC')).toBe('9223372036854775807')
+})
+
+it.each([
+  ['2026-12-27T09:30:00', 'Asia/Tokyo', '2026-12-27T00:30:00Z'],
+  ['2026-12-27 09:30', 'Asia/Tokyo', '2026-12-27T00:30:00Z'],
+  ['2026-12-27T09:30:00.123456', 'Asia/Tokyo', '2026-12-27T00:30:00.123456Z'],
+  ['2026-07-01T12:00:00', 'America/New_York', '2026-07-01T16:00:00Z'],
+  ['2026-12-01T12:00:00', 'America/New_York', '2026-12-01T17:00:00Z'],
+  // 夏時間が始まる日と終わる日の前後
+  ['2026-03-08T01:59:59', 'America/New_York', '2026-03-08T06:59:59Z'],
+  ['2026-03-08T03:00:00', 'America/New_York', '2026-03-08T07:00:00Z'],
+  ['2026-11-01T00:30:00', 'America/New_York', '2026-11-01T04:30:00Z'],
+  ['2026-11-01T03:00:00', 'America/New_York', '2026-11-01T08:00:00Z'],
+  // 2回ある時刻は早い方、飛ばされる時刻はその分だけ後
+  ['2026-11-01T01:30:00', 'America/New_York', '2026-11-01T05:30:00Z'],
+  ['2026-04-05T01:30:00', 'Australia/Lord_Howe', '2026-04-04T14:30:00Z'],
+  ['2026-03-08T02:30:00', 'America/New_York', '2026-03-08T07:30:00Z'],
+  ['きのう', 'Asia/Tokyo', 'きのう'],
+  ['2026-02-30T00:00:00', 'Asia/Tokyo', '2026-02-30T00:00:00'],
+])('入力した日時を UTC にする: %s（%s）', (local, zone, expected) => {
+  expect(toInstant(local, zone)).toBe(expected)
+})
+
+it('入力した日時は、表示に戻すと同じになる', () => {
+  for (const zone of ['Asia/Tokyo', 'Europe/London', 'America/St_Johns', 'Asia/Kathmandu', 'UTC']) {
+    for (let day = 0; day < 365; day += 5) {
+      const local = new Date(Date.UTC(2026, 0, 1 + day, day % 24, 15, 30)).toISOString().slice(0, 19)
+      // 夏時間で無くなる時刻だけは、戻らない
+      const back = formatInstant(toInstant(local, zone), zone).replace(' ', 'T')
+      if (!(zone === 'Europe/London' && local.startsWith('2026-03-29T01'))) expect([zone, back]).toEqual([zone, local])
+    }
+  }
 })

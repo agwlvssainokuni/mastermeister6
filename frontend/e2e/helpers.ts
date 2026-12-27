@@ -82,3 +82,25 @@ export async function createConnection(request: APIRequestContext, name: string)
   expect((await request.post(`/api/admin/connections/${id}/import`, { headers })).ok()).toBe(true)
   return id
 }
+
+/** 管理者自身に、sales のすべての権限を付ける。 */
+export async function grantAll(request: APIRequestContext, connection: number): Promise<void> {
+  const headers = await authorize(request)
+  const subjects = (await (await request.get('/api/admin/permission-subjects', { headers })).json()) as {
+    type: string
+    id: number
+    email: string | null
+  }[]
+  const admin = subjects.find((subject) => subject.email === ADMIN.email)
+  for (const [field, value] of [
+    ['PRIMARY', 'UPDATE'],
+    ['CREATE', 'ALLOW'],
+    ['DELETE', 'ALLOW'],
+  ]) {
+    const response = await request.put(`/api/admin/connections/${connection}/permissions`, {
+      headers,
+      data: { subject: { type: 'USER', id: admin?.id }, scopes: [{ schema: 'sales' }], field, value },
+    })
+    expect(response.status()).toBe(204)
+  }
+}

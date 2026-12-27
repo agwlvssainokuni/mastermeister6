@@ -24,7 +24,7 @@ const SHOWN = 20
 export function ImportResultDialog(props: { connectionId: number; result: ImportResult; onClose: () => void }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const { schemas, tables, columns, added, changed, removed } = props.result
+  const { schemas, tables, columns, added, changed, removed, removedCustomizations } = props.result
   const failed = schemas.filter((schema) => schema.error !== null)
   const names = (label: string, list: string[]) =>
     list.length > 0 && (
@@ -60,6 +60,7 @@ export function ImportResultDialog(props: { connectionId: number; result: Import
         {names(t('connections.added'), added)}
         {names(t('connections.changed'), changed)}
         {names(t('connections.removed'), removed)}
+        {removedCustomizations > 0 && <p>{t('connections.removedCustomizations', { n: removedCustomizations })}</p>}
       </div>
       <div className="button-row">
         <Button variant="secondary" onClick={props.onClose}>

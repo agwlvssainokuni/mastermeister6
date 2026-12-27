@@ -175,9 +175,10 @@ export async function call<T>(method: Method, path: string, body?: unknown, sign
   return (text === '' ? undefined : JSON.parse(text)) as T
 }
 
-/** ファイルを受け取り、ブラウザに保存させる。 */
-export async function download(path: string, fileName: string): Promise<void> {
-  const url = URL.createObjectURL(await (await request('GET', path)).blob())
+/** ファイルを受け取り、ブラウザに保存させる。body があれば POST で頼む。 */
+export async function download(path: string, fileName: string, body?: unknown): Promise<void> {
+  const response = await request(body === undefined ? 'GET' : 'POST', path, body)
+  const url = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = url
   link.download = fileName

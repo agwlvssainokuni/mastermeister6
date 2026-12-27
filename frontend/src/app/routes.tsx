@@ -15,15 +15,17 @@
  */
 import type { RouteObject } from 'react-router'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
+import { CustomizationPage } from '../pages/admin/CustomizationPage'
 import { GroupsPage } from '../pages/admin/GroupsPage'
 import { InvitationsPage } from '../pages/admin/InvitationsPage'
 import { PermissionsPage } from '../pages/admin/PermissionsPage'
 import { UsersPage } from '../pages/admin/UsersPage'
-import { RecordsPage } from '../pages/data/RecordsPage'
+import { RecordsPage } from '../pages/data/records/RecordsPage'
 import { StructurePage } from '../pages/data/StructurePage'
 import { TablesPage } from '../pages/data/TablesPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
+import { LogoutPage } from '../pages/LogoutPage'
 import { PasswordPage } from '../pages/me/PasswordPage'
 import { PreferencesPage } from '../pages/me/PreferencesPage'
 import { RegisterPage } from '../pages/RegisterPage'
@@ -38,6 +40,7 @@ export const routes: RouteObject[] = [
     errorElement: <CrashPage />,
     children: [
       { path: '/login', element: <LoginPage /> },
+      { path: '/logout', element: <LogoutPage /> },
       { path: '/register', element: <RegisterPage /> },
       { path: '/password-reset/request', element: <ResetRequestPage /> },
       { path: '/password-reset', element: <ResetPasswordPage /> },
@@ -65,6 +68,7 @@ export const routes: RouteObject[] = [
                   { path: 'invitations', element: <InvitationsPage /> },
                   { path: 'groups', element: <GroupsPage /> },
                   { path: 'connections', element: <ConnectionsPage /> },
+                  { path: 'customization', element: <CustomizationPage /> },
                   { path: 'permissions', element: <PermissionsPage /> },
                 ],
               },

@@ -174,14 +174,16 @@ export function DataGrid<T>(props: DataGridProps<T>) {
                         <button
                           type="button"
                           className="data-grid-cell-button"
-                          aria-label={t('grid.editCell', { name: column.header })}
                           onClick={() => props.onEdit?.(row, column.key)}
                         >
                           {value}
+                          {/* 値も読み上げられるよう、ボタンの名前は中身のままにして、操作だけを添える */}
+                          <span className="visually-hidden">{t('grid.editCell', { name: column.header })}</span>
                         </button>
                       ) : (
                         value
                       )}
+                      {cell?.message && <span className="visually-hidden">{cell.message}</span>}
                     </td>
                   )
                 })}

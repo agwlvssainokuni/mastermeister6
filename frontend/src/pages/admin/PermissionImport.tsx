@@ -13,110 +13,33 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Alert, Button, Modal, useToast } from 'make-you-chic-ui'
-import { useState } from 'react'
+import { Alert } from 'make-you-chic-ui'
 import { useTranslation } from 'react-i18next'
-import { call } from '../../api/client'
 import type { PermissionPreview } from '../../api/types'
-import { FileField } from '../../components/FileField'
-import { LocatedErrors } from '../../components/LocatedErrors'
-import { ErrorAlert } from '../../components/Status'
-import { useSubmit } from '../../components/useSubmit'
+import { YamlImport } from '../../components/YamlImport'
 import { permissionText } from './permissionText'
 
-const form = (file: File) => {
-  const data = new FormData()
-  data.append('file', file)
-  return data
-}
-
-export interface PermissionImportProps {
-  path: string
-  onDone: () => void
-  onClose: () => void
-}
-
-/** 権限の YAML の取込（PRM-031）。ファイルを選ぶ → 調べる → 変わるところを見る → 置き換える、の順に進める。 */
-export function PermissionImport({ path, onDone, onClose }: PermissionImportProps) {
+/** 権限の YAML の取込（PRM-031）。 */
+export function PermissionImport(props: { path: string; onDone: () => void; onClose: () => void }) {
   const { t } = useTranslation()
-  const toast = useToast()
-  const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<PermissionPreview | null>(null)
-  const { running, error, run } = useSubmit()
-  const errors = error?.problem.errors
-
-  const check = (chosen: File) =>
-    void run(async () => setPreview(await call<PermissionPreview>('POST', `${path}/import/preview`, form(chosen))))
-  const apply = (chosen: File, { revision }: PermissionPreview) =>
-    void run(async () => {
-      await call('POST', `${path}/import?${new URLSearchParams({ revision })}`, form(chosen))
-      toast.show({ message: t('yaml.done'), variant: 'success' })
-      onDone()
-    })
-
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t('yaml.title')}
-      size="lg"
-      closeLabel={t('common.close')}
-      closeOnBackdropClick={false}
+    <YamlImport<PermissionPreview>
+      {...props}
+      title={t('permissions.importTitle')}
+      intro={t('permissions.importIntro')}
+      done={t('permissions.imported')}
     >
-      <div className="stack">
-        {errors ? <LocatedErrors errors={errors} /> : error && <ErrorAlert error={error} />}
-        {preview === null ? (
-          <>
-            <p>{t('yaml.intro')}</p>
-            <FileField label={t('yaml.file')} accept=".yaml,.yml" onChange={setFile} />
-          </>
-        ) : (
-          <PreviewView preview={preview} />
-        )}
-      </div>
-      <div className="button-row">
-        {preview !== null && (
-          <Button
-            variant="ghost"
-            className="button-row-start"
-            disabled={running}
-            onClick={() => {
-              setPreview(null)
-              setFile(null)
-            }}
-          >
-            {t('yaml.other')}
-          </Button>
-        )}
-        <Button variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        {preview === null ? (
-          <Button disabled={file === null} loading={running} onClick={() => file && check(file)}>
-            {t('yaml.check')}
-          </Button>
-        ) : (
-          <Button
-            variant="danger"
-            disabled={preview.added + preview.changed + preview.removed === 0}
-            loading={running}
-            onClick={() => file && apply(file, preview)}
-          >
-            {t('yaml.apply')}
-          </Button>
-        )}
-      </div>
-    </Modal>
+      {(preview) => <Changes preview={preview} />}
+    </YamlImport>
   )
 }
 
-function PreviewView({ preview }: { preview: PermissionPreview }) {
+function Changes({ preview }: { preview: PermissionPreview }) {
   const { t } = useTranslation()
-  const { added, changed, removed, unchanged, changes, warningCount, warnings } = preview
+  const { added, changed, removed, changes, warningCount, warnings } = preview
   const total = added + changed + removed
   return (
     <>
-      <p>{total === 0 ? t('yaml.noChange') : t('yaml.summary', { added, changed, removed, unchanged })}</p>
       {warningCount > 0 && (
         <Alert variant="warning" title={t('yaml.warningTitle', { n: warningCount })}>
           {t('yaml.warningText')}

@@ -49,9 +49,15 @@ export interface Connection {
   name: string
 }
 
+export interface Label {
+  ja: string
+  en: string
+}
+
 export interface TableSummary {
   schema: string
   name: string
+  label: Label | null
   remarks: string | null
   view: boolean
   canCreate: boolean
@@ -72,20 +78,64 @@ export type ValueType =
   | 'BINARY'
   | 'OTHER'
 
+export type Restriction =
+  | 'VIEW'
+  | 'NO_PRIMARY_KEY'
+  | 'PRIMARY_KEY_NOT_READABLE'
+  | 'PRIMARY_KEY'
+  | 'NO_PERMISSION'
+  | 'REQUIRED_COLUMN_NOT_EDITABLE'
+  | 'READ_ONLY_BY_CUSTOMIZATION'
+  | 'UNSUPPORTED_TYPE'
+
+export type Widget = 'TEXT' | 'TEXTAREA' | 'NUMBER' | 'SELECT' | 'RADIO' | 'CHECKBOX' | 'DATE' | 'TIME' | 'DATETIME'
+
+export interface ColumnOption {
+  value: string
+  label: Label | null
+}
+
+export interface ColumnValidation {
+  type: 'REQUIRED' | 'LENGTH' | 'RANGE' | 'PATTERN'
+  pattern: string | null
+  min: string | null
+  max: string | null
+  message: Label | null
+}
+
+/** 一覧と編集のための列（REC-002） */
 export interface ColumnDefinition {
   name: string
+  label: Label | null
+  remarks: string | null
   typeName: string
   valueType: ValueType
   maxLength: number | null
   precision: number | null
   scale: number | null
   nullable: boolean
-  defaultValue: string | null
+  hasDefault: boolean
   autoNumber: boolean
   primaryKey: boolean
+  required: boolean
+  widget: Widget
+  options: ColumnOption[]
+  validations: ColumnValidation[]
+  updateRestriction: Restriction | null
+  insertRestriction: Restriction | null
+}
+
+export interface TableDefinition {
+  version: string
+  schema: string
+  name: string
+  label: Label | null
   remarks: string | null
-  updateRestriction: string | null
-  insertRestriction: string | null
+  view: boolean
+  createRestriction: Restriction | null
+  requiredNotEditable: number
+  deleteRestriction: Restriction | null
+  columns: ColumnDefinition[]
 }
 
 export interface UniqueConstraint {
@@ -101,23 +151,40 @@ export interface ForeignKey {
   refColumns: string[]
 }
 
-export interface TableDefinition {
+/** 取り込んだ構造（CON-024） */
+export interface TableStructure {
   schema: string
   name: string
   remarks: string | null
   view: boolean
-  createRestriction: string | null
-  deleteRestriction: string | null
-  columns: ColumnDefinition[]
+  columns: {
+    name: string
+    typeName: string
+    maxLength: number | null
+    precision: number | null
+    scale: number | null
+    nullable: boolean
+    defaultValue: string | null
+    autoNumber: boolean
+    primaryKey: boolean
+    remarks: string | null
+  }[]
   primaryKey: string[]
   uniques: UniqueConstraint[]
   foreignKeys: ForeignKey[]
 }
 
+export type RowValues = Record<string, string | null>
+
 export interface Row {
   key: Record<string, string> | null
-  values: Record<string, string | null>
+  rowVersion: string | null
+  values: RowValues
   truncated: string[]
+}
+
+export interface RowPage extends PageOf<Row> {
+  definitionVersion: string
 }
 
 export interface PageOf<T> {
@@ -162,6 +229,7 @@ export interface ImportResult {
   added: string[]
   changed: string[]
   removed: string[]
+  removedCustomizations: number
 }
 
 export type SubjectType = 'USER' | 'GROUP'
@@ -266,4 +334,20 @@ export interface PermissionPreview {
   changes: PermissionChange[]
   warningCount: number
   warnings: { location: string; line: number; scope: string }[]
+}
+
+export interface CustomizedTable {
+  schema: string
+  table: string
+  label: Label | null
+  columns: number
+}
+
+export interface CustomizationPreview {
+  revision: string
+  added: number
+  changed: number
+  removed: number
+  unchanged: number
+  changes: { kind: 'ADDED' | 'CHANGED' | 'REMOVED'; table: string; columns: string[] }[]
 }

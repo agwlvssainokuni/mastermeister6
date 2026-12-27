@@ -58,6 +58,33 @@ export function formatInstant(value: string, timeZone: string): string {
   return `${year}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}${match[2] ?? ''}`
 }
 
+const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?$/
+
+const DAY = 86_400_000
+const seconds = (time: number) => new Date(time).toISOString().slice(0, 19)
+
+/**
+ * 利用者のタイムゾーンの日時を、UTC の時点にする。形が違えば、そのまま返す（サーバーが誤りとして返す）。
+ *
+ * 夏時間の終わりに2回ある時刻は、早い方とする。夏時間の始まりで飛ばされる時刻は、その分だけ後の時刻になる。
+ */
+export function toInstant(value: string, timeZone: string): string {
+  const match = LOCAL_INPUT.exec(value)
+  if (!match) return value
+  const [, year, month, day, hour, minute, second = '00', fraction = ''] = match
+  const wanted = Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`)
+  // 2月30日のような、暦に無い日を黙って直さない
+  if (Number.isNaN(wanted) || seconds(wanted) !== `${year}-${month}-${day}T${hour}:${minute}:${second}`) return value
+  const localOf = (time: number) => Date.parse(`${formatInstant(`${seconds(time)}Z`, timeZone).replace(' ', 'T')}Z`)
+  // 切り替わりの前と後の時差で求め、表示に戻して同じになるものを選ぶ
+  const [before, after] = [wanted - DAY, wanted + DAY].map((time) => wanted - (localOf(time) - time)) as [
+    number,
+    number,
+  ]
+  const valid = [before, after].filter((time) => localOf(time) === wanted)
+  return `${seconds(valid.length > 0 ? Math.min(...valid) : before)}${fraction}Z`
+}
+
 /** API の形（REC-004）の値を、画面で見せる形にする。知らない形の値は、そのまま出す。 */
 export function formatValue(value: string, type: ValueType, timeZone: string): string {
   switch (type) {

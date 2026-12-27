@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { Row } from './types'
+
 /** 項目の誤り（COM-003） */
 export interface FieldError {
   field: string
@@ -26,6 +28,16 @@ export interface LocatedError {
   reason: string
 }
 
+/** 行の誤り（REC-022・REC-023） */
+export interface RowError {
+  /** 送った変更の番号。どの行か分からなければ null */
+  index: number | null
+  column: string | null
+  reason: string
+  /** ほかの人が変えていたときの、今の行 */
+  current: Row | null
+}
+
 /** エラー応答（COM-002） */
 export interface Problem {
   title: string
@@ -36,6 +48,9 @@ export interface Problem {
   traceId?: string
   fieldErrors?: FieldError[]
   errors?: LocatedError[]
+  rowErrors?: RowError[]
+  /** 使えない SQL の、どこのことか */
+  token?: string
 }
 
 /** 応答が届かなかったときの code。文言は画面が持つ */

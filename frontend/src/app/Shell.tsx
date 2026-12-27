@@ -27,7 +27,6 @@ import {
 import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { logout } from '../api/client'
 import { toApiError } from '../api/problem'
 import type { Connection } from '../api/types'
 import { useApi } from '../api/useApi'
@@ -82,6 +81,7 @@ export function Shell() {
         item('/admin/groups', t('groups.title'), 'users'),
         item('/admin/connections', t('connections.title'), 'settings'),
         item('/admin/permissions', t('permissions.title'), 'shield'),
+        item('/admin/customization', t('customization.title'), 'edit'),
       ],
     })
   }
@@ -130,13 +130,9 @@ export function Shell() {
               items={list.map((connection) => ({
                 label: connection.name,
                 description: connection.id === currentId ? t('shell.currentConnection') : undefined,
+                // 切り替わったことは、上のバーの名前で分かる。未反映の変更があって移らないこともあるため、知らせは出さない
                 onClick: () => {
-                  if (connection.id === currentId) return
-                  void navigate(`/c/${connection.id}/data`)
-                  toast.show({
-                    message: t('shell.connectionChanged', { name: connection.name }),
-                    variant: 'success',
-                  })
+                  if (connection.id !== currentId) void navigate(`/c/${connection.id}/data`)
                 },
               }))}
             />
@@ -154,7 +150,7 @@ export function Shell() {
             label: t('shell.otherLanguage'),
             onClick: () => save({ language: user.language === 'ja' ? 'en' : 'ja' }),
           },
-          { label: t('shell.logout'), onClick: () => void attempt(logout) },
+          { label: t('shell.logout'), onClick: () => void navigate('/logout') },
         ]}
       >
         <Outlet />

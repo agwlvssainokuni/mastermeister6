@@ -16,29 +16,75 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { ColumnDefinition, RowPage, TableDefinition } from '../api/types'
 import { fakeApi, problem, USER, type Handler } from '../test/fakeApi'
 
-const DEFINITION = {
+const column = (name: string, changes: Partial<ColumnDefinition> = {}): ColumnDefinition => ({
+  name,
+  label: null,
+  remarks: null,
+  typeName: 'x',
+  valueType: 'STRING',
+  maxLength: null,
+  precision: null,
+  scale: null,
+  nullable: true,
+  hasDefault: false,
+  autoNumber: false,
+  primaryKey: false,
+  required: false,
+  widget: 'TEXT',
+  options: [],
+  validations: [],
+  updateRestriction: null,
+  insertRestriction: null,
+  ...changes,
+})
+const DEFINITION: TableDefinition = {
+  version: 'v1',
   schema: 'sales',
   name: 'orders',
+  label: null,
   remarks: '注文',
   view: false,
   createRestriction: null,
+  requiredNotEditable: 0,
   deleteRestriction: null,
   columns: [
-    { name: 'id', valueType: 'INTEGER', primaryKey: true, remarks: null },
-    { name: 'note', valueType: 'STRING', primaryKey: false, remarks: '備考' },
-    { name: 'at', valueType: 'DATETIME_TZ', primaryKey: false, remarks: null },
+    column('id', {
+      valueType: 'INTEGER',
+      widget: 'NUMBER',
+      primaryKey: true,
+      autoNumber: true,
+      nullable: false,
+      updateRestriction: 'PRIMARY_KEY',
+    }),
+    column('note', { remarks: '備考' }),
+    column('status', {
+      widget: 'SELECT',
+      label: { ja: '状態', en: 'Status' },
+      options: [
+        { value: 'NEW', label: { ja: '新規', en: 'New' } },
+        { value: 'DONE', label: { ja: '完了', en: 'Done' } },
+      ],
+    }),
+    column('at', { valueType: 'DATETIME_TZ', widget: 'DATETIME' }),
   ],
 }
-const ROWS = {
+const ROWS: RowPage = {
   items: [
-    { key: { id: '1' }, values: { id: '1', note: null, at: '2026-12-27T00:30:00Z' }, truncated: [] },
-    { key: { id: '2' }, values: { id: '2', note: '', at: null }, truncated: [] },
+    {
+      key: { id: '1' },
+      rowVersion: 'r1',
+      values: { id: '1', note: null, status: 'NEW', at: '2026-12-27T00:30:00Z' },
+      truncated: [],
+    },
+    { key: { id: '2' }, rowVersion: 'r2', values: { id: '2', note: '', status: 'DONE', at: null }, truncated: [] },
   ],
   page: 1,
   size: 50,
   total: 120,
+  definitionVersion: 'v1',
 }
 
 let password = ''
@@ -100,7 +146,10 @@ it('共有された URL を開くと、ログインの後に同じ画面が出�
   expect(sent.findLast((request) => request.path.endsWith('/records/search'))?.body).toEqual({
     schema: 'sales',
     table: 'orders',
-    sort: [{ column: 'note', direction: 'DESC' }],
+    conditions: [],
+    where: '',
+    orderBy: '',
+    sort: [{ column: 'note', descending: true }],
     page: 2,
     size: 50,
   })
@@ -121,7 +170,7 @@ const signedIn =
 it('列の見出しを押すたびに、昇順・降順・並べ替えなしの順に変わる', async () => {
   const user = userEvent.setup()
   await open(URL_ORDERS, signedIn(false))
-  const press = async () => user.click(await screen.findByRole('button', { name: /^note/ }))
+  const press = async () => user.click(await screen.findByRole('button', { name: /^note ?備考/ }))
 
   await press()
   expect(window.location.search).toContain('&sort=note')
@@ -235,3 +284,101 @@ it('保存してある言語とテーマで表示し、変えると保存する�
     timeZone: 'Asia/Tokyo',
   })
 })
+
+const applied = (sent: { path: string; body: unknown }[]) =>
+  sent.filter((request) => request.path.endsWith('/records/apply')).map((request) => request.body)
+
+it('変えたセルだけを、読んだときの版を付けて反映し、断られたらセルに理由を出す（REC-020〜023）', async () => {
+  const user = userEvent.setup()
+  let attempts = 0
+  const sent = await open(
+    URL_ORDERS,
+    signedIn(false, ({ path }) => {
+      if (!path.endsWith('/records/apply')) return undefined
+      return attempts++ === 0
+        ? problem(400, 'VALIDATION_FAILED', {
+            rowErrors: [{ index: 0, column: 'note', reason: 'TOO_LONG', current: null }],
+          })
+        : { status: 200, body: { created: 1, updated: 1, deleted: 1 } }
+    }),
+  )
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+  const [first, second] = within(table).getAllByRole('row').slice(1) as [HTMLElement, HTMLElement]
+
+  // NULL のセルを開いて閉じただけでは、変えたことにならない
+  await user.click(within(first).getByRole('button', { name: /noteを編集/ }))
+  await user.keyboard('{Enter}')
+  expect(screen.queryByText(/^未反映/)).toBeNull()
+
+  await user.click(within(first).getByRole('button', { name: /noteを編集/ }))
+  await user.type(screen.getByLabelText('note'), 'abc{Enter}')
+  await user.click(within(first).getByRole('button', { name: /状態を編集/ }))
+  await user.selectOptions(screen.getByRole('combobox', { name: '状態' }), '完了')
+  await user.click(within(second).getByRole('button', { name: '削除' }))
+  await user.click(screen.getByRole('button', { name: '行を追加' }))
+  expect(screen.getByText('未反映: 追加 1・変更 1・削除 1')).toBeInstanceOf(HTMLElement)
+
+  await user.click(screen.getByRole('button', { name: '反映する' }))
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '反映する' }))
+  expect(applied(sent)[0]).toEqual({
+    schema: 'sales',
+    table: 'orders',
+    definitionVersion: 'v1',
+    changes: [
+      { operation: 'DELETE', key: { id: '2' }, rowVersion: 'r2', values: {} },
+      { operation: 'UPDATE', key: { id: '1' }, rowVersion: 'r1', values: { note: 'abc', status: 'DONE' } },
+      { operation: 'CREATE', values: {} },
+    ],
+  })
+  // 番号 0 は、削除する行のこと
+  expect(await screen.findByText('1 行に誤りがあり、反映できませんでした')).toBeInstanceOf(HTMLElement)
+  expect(within(second).getByText('長すぎます。')).toBeInstanceOf(HTMLElement)
+
+  await user.click(screen.getByRole('button', { name: '反映する' }))
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '反映する' }))
+  expect(await screen.findByText('追加 1・変更 1・削除 1 を反映しました。')).toBeInstanceOf(HTMLElement)
+  expect(screen.queryByText(/^未反映/)).toBeNull()
+}, 60_000)
+
+it('未反映の変更があると、ほかへ移る前に確かめる。並べ替えでは確かめず、変更も残る', async () => {
+  const user = userEvent.setup()
+  await open(URL_ORDERS, signedIn(false))
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(within(table).getAllByRole('button', { name: '削除' })[0]!)
+
+  await user.click(within(table).getByRole('button', { name: /^note ?備考/ }))
+  expect(window.location.search).toContain('sort=note')
+  expect(screen.getByText('未反映: 追加 0・変更 0・削除 1')).toBeInstanceOf(HTMLElement)
+
+  await user.click(screen.getByRole('link', { name: 'テーブルの一覧' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'とどまる' }))
+  expect(window.location.pathname).toBe('/c/7/data/table')
+
+  // ログアウトでも確かめる
+  await user.click(screen.getByRole('button', { name: '佐藤 花子 のメニュー' }))
+  await user.click(screen.getByRole('menuitem', { name: 'ログアウト' }))
+  await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: '捨てて移る' }))
+  await vi.waitFor(() => expect(window.location.pathname).toBe('/logout'))
+}, 60_000)
+
+it('条件の誤りは、どの条件かを示し、入力欄は残す（REC-011・REC-013）', async () => {
+  const user = userEvent.setup()
+  const sent = await open(
+    URL_ORDERS,
+    signedIn(false, ({ path, body }) =>
+      path.endsWith('/records/search') && (body as { where: string }).where !== ''
+        ? problem(400, 'SQL_REJECTED', { reason: 'UNKNOWN_COLUMN', token: 'salary' })
+        : undefined,
+    ),
+  )
+  await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(screen.getByRole('button', { name: '手入力の条件を使う' }))
+  await user.type(screen.getByLabelText('手入力の条件'), 'salary > 1')
+  expect(sent.filter((request) => request.path.endsWith('/records/search'))).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: '絞り込む' }))
+
+  expect(await screen.findByText(/SQL_REJECTED の説明 \(salary\)/)).toBeInstanceOf(HTMLElement)
+  expect(screen.getByLabelText<HTMLInputElement>('手入力の条件').value).toBe('salary > 1')
+  await user.click(screen.getByRole('button', { name: '「手入力の条件」の条件を外す' }))
+  expect(await screen.findByRole('table', { name: 'orders の行' })).toBeInstanceOf(HTMLElement)
+}, 60_000)

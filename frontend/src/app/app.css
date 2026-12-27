@@ -114,6 +114,17 @@ body {
 }
 
 /* .link-button と一緒に使うため、その後ろに置く */
+
+/* 見えないが、読み上げられる */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .mono {
   font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
   font-size: var(--font-size-sm);
@@ -125,6 +136,10 @@ body {
   justify-content: flex-end;
   gap: var(--space-2);
   margin-top: var(--space-4);
+}
+
+.button-row--top {
+  margin-top: 0;
 }
 
 .button-row-start {

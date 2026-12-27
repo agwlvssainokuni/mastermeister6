@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import type { TableSummary } from '../../api/types'
 import { useApi } from '../../api/useApi'
+import { labelText } from '../../components/labels'
 import { Page } from '../../components/Page'
 import { Loadable } from '../../components/Status'
 
@@ -43,7 +44,9 @@ export function TablesPage() {
         {(all) => {
           const keyword = text.trim().toLowerCase()
           const rows = all.filter((table) =>
-            `${table.schema}.${table.name} ${table.remarks ?? ''}`.toLowerCase().includes(keyword),
+            `${table.schema}.${table.name} ${table.label?.ja ?? ''} ${table.label?.en ?? ''} ${table.remarks ?? ''}`
+              .toLowerCase()
+              .includes(keyword),
           )
           const schemas = [...new Set(rows.map((table) => table.schema))]
           return (
@@ -75,7 +78,7 @@ export function TablesPage() {
 }
 
 function TableList(props: { connectionId: string; label: string; tables: TableSummary[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const can = (table: TableSummary) =>
     [
       t('tables.read'),
@@ -105,9 +108,13 @@ function TableList(props: { connectionId: string; label: string; tables: TableSu
         {props.tables.map((table) => (
           <tr key={table.name}>
             <td>
-              <Link className="link-button mono" to={tablePath(props.connectionId, table.schema, table.name)}>
-                {table.name}
+              <Link
+                className={`link-button${table.label ? '' : ' mono'}`}
+                to={tablePath(props.connectionId, table.schema, table.name)}
+              >
+                {labelText(table.label, i18n.language) ?? table.name}
               </Link>
+              {table.label && <span className="mono muted"> {table.name}</span>}
             </td>
             <td>{table.remarks}</td>
             <td>{table.view ? <Badge variant="secondary">{t('tables.view')}</Badge> : t('tables.table')}</td>

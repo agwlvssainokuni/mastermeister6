@@ -15,7 +15,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
-import type { TableDefinition } from '../../api/types'
+import type { TableStructure } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { Page } from '../../components/Page'
 import { Loadable } from '../../components/Status'
@@ -29,9 +29,9 @@ export function StructurePage() {
   const [params] = useSearchParams()
   const schema = params.get('schema')
   const table = params.get('table')
-  const definition = useApi<TableDefinition>(
+  const definition = useApi<TableStructure>(
     schema && table
-      ? { method: 'POST', path: `/api/connections/${connectionId}/tables/definition`, body: { schema, table } }
+      ? { method: 'POST', path: `/api/connections/${connectionId}/tables/structure`, body: { schema, table } }
       : null,
   )
   if (!schema || !table) return <NotFoundPage />
@@ -68,7 +68,7 @@ export function StructurePage() {
   )
 }
 
-function Columns({ definition }: { definition: TableDefinition }) {
+function Columns({ definition }: { definition: TableStructure }) {
   const { t } = useTranslation()
   return (
     <>
@@ -110,7 +110,7 @@ function Columns({ definition }: { definition: TableDefinition }) {
 
 /** DB の型の名前に、長さか桁数を付ける。名前にすでに入っていれば付けない。 */
 export function typeText(
-  column: Pick<TableDefinition['columns'][number], 'typeName' | 'maxLength' | 'precision' | 'scale'>,
+  column: Pick<TableStructure['columns'][number], 'typeName' | 'maxLength' | 'precision' | 'scale'>,
 ) {
   if (column.typeName.includes('(')) return column.typeName
   const size =
@@ -119,7 +119,7 @@ export function typeText(
   return size === null ? column.typeName : `${column.typeName}(${size})`
 }
 
-function Constraints({ definition, connectionId }: { definition: TableDefinition; connectionId: string }) {
+function Constraints({ definition, connectionId }: { definition: TableStructure; connectionId: string }) {
   const { t } = useTranslation()
   const { primaryKey, uniques, foreignKeys } = definition
   return (
