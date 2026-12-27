@@ -6,6 +6,43 @@ RDB のマスタデータを、ブラウザから見て、探して、直すた�
 
 ## 動かす
 
+### 公開した WAR を使う
+
+要るもの: Java 25
+
+```sh
+curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.0/mastermeister-0.0.0.war
+curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.0/mastermeister-0.0.0.war.sha256
+shasum -a 256 -c mastermeister-0.0.0.war.sha256     # Linux では sha256sum -c
+
+# 鍵と、初期管理者のパスワードを作る（初めの1回だけ）
+cat > .env <<EOF
+MM_JWT_SECRET=$(openssl rand -base64 32)
+MM_CREDENTIAL_KEYS=1:$(openssl rand -base64 32)
+MM_INITIAL_ADMIN_EMAIL=admin@example.com
+MM_INITIAL_ADMIN_PASSWORD=$(openssl rand -base64 18)
+EOF
+chmod 600 .env
+
+set -a; . ./.env; set +a
+java -jar mastermeister-0.0.0.war
+```
+
+`http://localhost:8080` を開き、`.env` に書いてある管理者でログインします。内部DB は、起動した場所の `data/` の中に H2 のファイルとしてできます。PostgreSQL を使うときは `MM_DB_URL`・`MM_DB_USERNAME`・`MM_DB_PASSWORD` を指定します。
+
+`.env` は無くさないでください。`MM_CREDENTIAL_KEYS` が変わると、登録した接続のパスワードを読めなくなります（入れ直せば使えます）。
+
+次に、「接続」で対象の DB を登録して取り込み、「権限」で自分かグループに権限を付けると、「データ」と「クエリ」で使えます。管理者も、権限を付けるまでデータは見られません。
+
+### ほかの人にも使ってもらうとき
+
+- HTTPS で開くようにしてください。ログインを保つ Cookie は、HTTPS（か `localhost`）でしか使えません。アプリの前に、TLS を受け持つ中継のサーバー（nginx など）を置きます。
+- `MM_BASE_URL` に、利用者が開く URL（例 `https://mm.example.com`）を設定します。設定しないと、中継のサーバー越しでは、ログインが保てません（別のサイトからの要求とみなして断るため）。メールのリンクにも使います。
+- 中継のサーバーからだけ届くようにしたうえで、`MM_FORWARD_HEADERS_STRATEGY=native` を設定します。設定しないと、ログインなどの回数の上限（1分 20 回）を、全員で1つの接続元として数えます。
+- 利用者の招待には、メールの設定（`MM_SMTP_HOST` など）が要ります。
+
+### ソースから作る
+
 要るもの: JDK 25、Node.js 26
 
 ```sh
@@ -15,8 +52,6 @@ cp .env.example .env                # 鍵と、初期管理者のパスワード
 set -a; . ./.env; set +a
 java -jar backend/build/libs/mastermeister-0.0.0.war
 ```
-
-`http://localhost:8080` を開き、`.env` に書いた管理者でログインします。内部DB は、`data/` の中に H2 のファイルとしてできます。PostgreSQL を使うときは `MM_DB_URL` を指定します。
 
 ### 対象DB の見本
 
@@ -32,7 +67,7 @@ docker compose --profile targets up -d
 | MySQL | `localhost` | 16306 | `app` | `app` / `app`（追加のパラメータに `allowPublicKeyRetrieval=true`） |
 | MariaDB | `localhost` | 16307 | `app` | `app` / `app` |
 
-「接続」の画面で登録して取り込み、「権限」の画面で自分に権限を付けると、「データ」に出てきます。
+「接続」の画面で、この表のとおりに登録します。
 
 ### メール
 
@@ -88,7 +123,7 @@ npm --prefix frontend run dev       # 画面（http://localhost:5173。/api は�
 
 ## リリース
 
-1. `gradle.properties` の `version` を、出す版（例 `1.0.0`）にしてコミットする
+1. `gradle.properties` の `version` と、この README の WAR の番号を、出す版（例 `1.0.0`）にしてコミットする
 2. 同じ版のタグ（例 `v1.0.0`）を付けて push する
 
 GitHub Actions がすべての検査を流し、タグと `version` が同じことを確かめてから、WAR と SHA-256 を GitHub Releases に添付します。食い違うか、検査に失敗すると、何も公開しません。
