@@ -17,9 +17,16 @@ import type { Operator } from '../components/operators'
 import type { Language } from '../i18n'
 import type { Problem } from './problem'
 
+/** アプリ全体の外観（UI-020） */
+export interface Appearance {
+  brand: 'blue' | 'green' | 'purple' | 'orange'
+  fontFamily: 'sans' | 'serif'
+}
+
 export interface PublicSettings {
   passwordMinLength: number
   mailAvailable: boolean
+  appearance: Appearance
 }
 
 export interface UserRow {
@@ -527,4 +534,31 @@ export interface QueryModel {
   orderBy: QueryOrder[]
   limit: number | null
   offset: number | null
+}
+
+// ---- 監査（UI-030）
+
+export interface AuditRow {
+  id: number
+  occurredAt: string
+  type: string
+  result: 'SUCCESS' | 'FAILURE'
+  reason: string | null
+  /** 操作した人。分からなければ null */
+  actor: string | null
+  connection: string | null
+  target: string | null
+}
+
+export interface AuditDetail {
+  event: AuditRow
+  /** 種類ごとの項目 */
+  detail: Record<string, unknown>
+  traceId: string | null
+}
+
+export interface AuditOptions {
+  types: string[]
+  users: { id: number; name: string }[]
+  connections: { id: number; name: string }[]
 }

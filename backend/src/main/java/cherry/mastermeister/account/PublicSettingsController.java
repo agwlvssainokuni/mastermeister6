@@ -15,6 +15,8 @@
  */
 package cherry.mastermeister.account;
 
+import cherry.mastermeister.appearance.Appearance;
+import cherry.mastermeister.appearance.AppearanceService;
 import cherry.mastermeister.common.config.AppProperties;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,17 +26,19 @@ import org.springframework.web.bind.annotation.RestController;
 class PublicSettingsController {
 
     /** @param mailAvailable メールを使う機能（招待・再設定）を使えるか */
-    record PublicSettings(int passwordMinLength, boolean mailAvailable) {}
+    record PublicSettings(int passwordMinLength, boolean mailAvailable, Appearance appearance) {}
 
-    private final PublicSettings settings;
+    private final AppProperties properties;
+    private final AppearanceService appearances;
 
-    PublicSettingsController(AppProperties properties) {
-        this.settings = new PublicSettings(
-                properties.auth().passwordMinLength(), properties.mail().configured());
+    PublicSettingsController(AppProperties properties, AppearanceService appearances) {
+        this.properties = properties;
+        this.appearances = appearances;
     }
 
     @GetMapping("/api/public-settings")
     PublicSettings get() {
-        return settings;
+        return new PublicSettings(
+                properties.auth().passwordMinLength(), properties.mail().configured(), appearances.get());
     }
 }

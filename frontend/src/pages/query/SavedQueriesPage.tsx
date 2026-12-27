@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import './QueryPage.css'
-import { Badge, Button, Checkbox, FormField, TextInput, useToast } from 'make-you-chic-ui'
+import { Badge, Button, Checkbox, TextInput, useToast } from 'make-you-chic-ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -22,6 +22,7 @@ import { call } from '../../api/client'
 import type { PageOf, SavedQuery } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { FilterField } from '../../components/FilterField'
 import { Page } from '../../components/Page'
 import { Pager } from '../../components/Pager'
 import { ErrorAlert, Loadable } from '../../components/Status'
@@ -62,15 +63,18 @@ export function SavedQueriesPage() {
       }
     >
       <div className="query-filter">
-        <FormField label={t('saved.search')}>
-          <TextInput
-            value={text}
-            onChange={(value) => {
-              setText(value)
-              setPage(1)
-            }}
-          />
-        </FormField>
+        <FilterField label={t('saved.search')}>
+          {(id) => (
+            <TextInput
+              id={id}
+              value={text}
+              onChange={(value) => {
+                setText(value)
+                setPage(1)
+              }}
+            />
+          )}
+        </FilterField>
         <Checkbox label={t('saved.others')} checked={others} onChange={toggle(setOthers)} />
         <Checkbox label={t('saved.mineOnly')} checked={mine || retired} disabled={retired} onChange={toggle(setMine)} />
         <Checkbox label={t('saved.retiredOnly')} checked={retired} onChange={toggle(setRetired)} />

@@ -16,9 +16,8 @@
 import { FormField, TextInput } from 'make-you-chic-ui'
 import { useTranslation } from 'react-i18next'
 import type { ApiError } from '../api/problem'
-import type { PublicSettings } from '../api/types'
-import { useApi } from '../api/useApi'
 import { fieldText } from './problemText'
+import { usePublicSettings } from '../app/settings'
 
 export interface NewPasswordFieldsProps {
   /** API の項目の名前。確認の項目は、この後ろに Confirmation を付けたもの */
@@ -33,7 +32,7 @@ export interface NewPasswordFieldsProps {
 /** 新しいパスワードと確認の入力欄。登録・再設定・変更で同じ決まりを見せる（USR-001）。 */
 export function NewPasswordFields(props: NewPasswordFieldsProps) {
   const { t } = useTranslation()
-  const settings = useApi<PublicSettings>({ method: 'GET', path: '/api/public-settings' })
+  const settings = usePublicSettings()
   const minLength = settings.data?.passwordMinLength
   return (
     <>

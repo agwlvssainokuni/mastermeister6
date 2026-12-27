@@ -17,6 +17,7 @@ package cherry.mastermeister.query;
 
 import cherry.mastermeister.auth.LoginUser;
 import cherry.mastermeister.common.error.ApiException;
+import cherry.mastermeister.common.persistence.SearchText;
 import cherry.mastermeister.common.web.PageView;
 import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.TargetConnectionRepository;

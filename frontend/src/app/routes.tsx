@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 import type { RouteObject } from 'react-router'
+import { AppearancePage } from '../pages/admin/AppearancePage'
+import { AuditPage } from '../pages/admin/AuditPage'
 import { ConnectionsPage } from '../pages/admin/ConnectionsPage'
 import { CustomizationPage } from '../pages/admin/CustomizationPage'
 import { GroupsPage } from '../pages/admin/GroupsPage'
@@ -76,6 +78,8 @@ export const routes: RouteObject[] = [
                   { path: 'connections', element: <ConnectionsPage /> },
                   { path: 'customization', element: <CustomizationPage /> },
                   { path: 'permissions', element: <PermissionsPage /> },
+                  { path: 'audit', element: <AuditPage /> },
+                  { path: 'appearance', element: <AppearancePage /> },
                 ],
               },
               { path: '*', element: <NotFoundPage /> },

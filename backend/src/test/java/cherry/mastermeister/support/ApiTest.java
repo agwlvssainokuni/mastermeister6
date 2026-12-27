@@ -121,6 +121,7 @@ public abstract class ApiTest {
     void cleanUp() {
         clock.reset();
         TABLES.forEach(table -> jdbc.update("DELETE FROM " + table));
+        jdbc.update("UPDATE appearance SET brand = 'BLUE', font_family = 'SANS'");
     }
 
     protected User createUser(String email, boolean admin) {

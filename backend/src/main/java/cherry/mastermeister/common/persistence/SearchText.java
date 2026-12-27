@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.query;
+package cherry.mastermeister.common.persistence;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
@@ -21,11 +21,11 @@ import jakarta.persistence.criteria.Predicate;
 import java.util.Locale;
 
 /** 一部の文字での絞り込み。大文字と小文字を区別せず、記号はそのままの文字として探す。 */
-final class SearchText {
+public final class SearchText {
 
     private SearchText() {}
 
-    static Predicate contains(CriteriaBuilder builder, Expression<String> column, String text) {
+    public static Predicate contains(CriteriaBuilder builder, Expression<String> column, String text) {
         String escaped = text.strip()
                 .toLowerCase(Locale.ROOT)
                 .replace("!", "!!")

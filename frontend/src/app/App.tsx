@@ -18,16 +18,19 @@ import { useState } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { routes } from './routes'
+import { SettingsProvider } from './settings'
 
 export function App() {
   const [router] = useState(() => createBrowserRouter(routes))
   return (
     <ThemeProvider>
-      <ToastProvider>
-        <ModalStackProvider>
-          <RouterProvider router={router} />
-        </ModalStackProvider>
-      </ToastProvider>
+      <SettingsProvider>
+        <ToastProvider>
+          <ModalStackProvider>
+            <RouterProvider router={router} />
+          </ModalStackProvider>
+        </ToastProvider>
+      </SettingsProvider>
     </ThemeProvider>
   )
 }

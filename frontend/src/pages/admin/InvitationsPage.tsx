@@ -18,7 +18,7 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { call } from '../../api/client'
-import type { InvitationRow, PageOf, PublicSettings } from '../../api/types'
+import type { InvitationRow, PageOf } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { useUser } from '../../app/session'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -29,6 +29,7 @@ import { fieldText } from '../../components/problemText'
 import { ErrorAlert, Loadable } from '../../components/Status'
 import { useDateTime } from '../../components/useDateTime'
 import { useSubmit } from '../../components/useSubmit'
+import { usePublicSettings } from '../../app/settings'
 
 const MAIL_VARIANT = { SENDING: 'secondary', SENT: 'success', FAILED: 'danger' } as const
 
@@ -38,7 +39,7 @@ export function InvitationsPage() {
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, Number(params.get('page')) || 1)
-  const settings = useApi<PublicSettings>({ method: 'GET', path: '/api/public-settings' })
+  const settings = usePublicSettings()
   const invitations = useApi<PageOf<InvitationRow>>({ method: 'GET', path: `/api/admin/invitations?page=${page}` })
   const [inviting, setInviting] = useState(false)
   const [cancelling, setCancelling] = useState<InvitationRow | null>(null)

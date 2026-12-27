@@ -109,6 +109,8 @@ export function HomePage() {
                 icon: 'shield',
                 text: t('home.permissionsText'),
               },
+              { path: '/admin/audit', title: t('audit.title'), icon: 'list', text: t('home.auditText') },
+              { path: '/admin/appearance', title: t('appearance.title'), icon: 'view', text: t('home.appearanceText') },
             ]}
           />
         </>

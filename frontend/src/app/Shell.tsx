@@ -89,6 +89,8 @@ export function Shell() {
         item('/admin/connections', t('connections.title'), 'settings'),
         item('/admin/permissions', t('permissions.title'), 'shield'),
         item('/admin/customization', t('customization.title'), 'edit'),
+        item('/admin/audit', t('audit.title'), 'list'),
+        item('/admin/appearance', t('appearance.title'), 'view'),
       ],
     })
   }

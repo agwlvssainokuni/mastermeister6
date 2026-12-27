@@ -52,10 +52,13 @@ async function authorize(request: APIRequestContext) {
 }
 
 /** 言語やテーマはサーバーに残るため、前のテストが変えたものを戻す。 */
-export async function resetPreferences(request: APIRequestContext): Promise<void> {
+export async function resetPreferences(
+  request: APIRequestContext,
+  changes: { theme?: 'light' | 'dark'; language?: 'ja' | 'en' } = {},
+): Promise<void> {
   const response = await request.put('/api/me/preferences', {
     headers: await authorize(request),
-    data: { displayName: ADMIN.email, language: 'ja', theme: 'light', fontSize: 'md', timeZone: '' },
+    data: { displayName: ADMIN.email, language: 'ja', theme: 'light', fontSize: 'md', timeZone: '', ...changes },
   })
   expect(response.ok()).toBe(true)
 }
@@ -116,4 +119,13 @@ export async function deactivateAll(request: APIRequestContext): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop
     expect((await request.post(`/api/admin/connections/${id}/deactivate`, { headers })).ok()).toBe(true)
   }
+}
+
+/** アプリ全体の外観を変える。変えたテストは、必ず元に戻す */
+export async function setAppearance(request: APIRequestContext, brand: string, fontFamily: string): Promise<void> {
+  const response = await request.put('/api/admin/appearance', {
+    headers: await authorize(request),
+    data: { brand, fontFamily },
+  })
+  expect(response.ok()).toBe(true)
 }

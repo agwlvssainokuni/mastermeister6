@@ -99,7 +99,10 @@ const server: Handler = ({ path, body }) => {
         ? { status: 200, body: { accessToken: 'token', user: USER } }
         : problem(401, 'AUTHENTICATION_FAILED')
     case '/api/public-settings':
-      return { status: 200, body: { passwordMinLength: 12, mailAvailable: true } }
+      return {
+        status: 200,
+        body: { passwordMinLength: 12, mailAvailable: true, appearance: { brand: 'green', fontFamily: 'sans' } },
+      }
     case '/api/connections':
       return { status: 200, body: [{ id: 7, name: '販売管理' }] }
     case '/api/connections/7/tables/definition':

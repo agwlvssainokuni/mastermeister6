@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import './QueryPage.css'
-import { Badge, Button, FormField, Modal, Select, TextInput } from 'make-you-chic-ui'
+import { Badge, Button, Modal, Select, TextInput } from 'make-you-chic-ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -22,13 +22,14 @@ import type { HistoryOptions, PageOf, QueryExecution } from '../../api/types'
 import { useApi } from '../../api/useApi'
 import { useConnections } from '../../app/connections'
 import { useUser } from '../../app/session'
+import { FilterField, FilterGrid } from '../../components/FilterField'
 import { Page } from '../../components/Page'
 import { Pager } from '../../components/Pager'
 import { Loadable } from '../../components/Status'
 import { useDateTime } from '../../components/useDateTime'
 import { useDebounced } from '../../components/useDebounced'
-import { browserTimeZone, formatValue, toInstant } from '../../components/value'
-import type { ParameterType } from './parameters'
+import { browserTimeZone, toInstant } from '../../components/value'
+import { ExecutedSql } from './ExecutedSql'
 
 /** 絞り込みの欄。空の文字は、絞り込まないこと */
 interface Filter {
@@ -88,9 +89,11 @@ export function HistoryPage() {
   }
   const all = { value: '', label: t('history.all') }
   const select = (name: keyof Filter, choices: { value: string; label: string }[]) => (
-    <FormField label={t(`history.${name}`)}>
-      <Select value={filter[name]} options={[all, ...choices]} onChange={(value) => set({ [name]: value })} />
-    </FormField>
+    <FilterField label={t(`history.${name}`)}>
+      {(id) => (
+        <Select id={id} value={filter[name]} options={[all, ...choices]} onChange={(value) => set({ [name]: value })} />
+      )}
+    </FilterField>
   )
   const connections = named(options.latest?.connections)
   const { current } = useConnections()
@@ -101,13 +104,13 @@ export function HistoryPage() {
 
   return (
     <Page title={t('history.title')}>
-      <div className="query-filter">
-        <FormField label={t('history.from')}>
-          <TextInput type="datetime-local" value={filter.from} onChange={(from) => set({ from })} />
-        </FormField>
-        <FormField label={t('history.to')}>
-          <TextInput type="datetime-local" value={filter.to} onChange={(to) => set({ to })} />
-        </FormField>
+      <FilterGrid>
+        <FilterField label={t('history.from')}>
+          {(id) => <TextInput id={id} type="datetime-local" value={filter.from} onChange={(from) => set({ from })} />}
+        </FilterField>
+        <FilterField label={t('history.to')}>
+          {(id) => <TextInput id={id} type="datetime-local" value={filter.to} onChange={(to) => set({ to })} />}
+        </FilterField>
         {select('connectionId', connections)}
         {select(
           'schema',
@@ -122,10 +125,10 @@ export function HistoryPage() {
           { value: 'false', label: t('history.failed') },
         ])}
         {user.admin && select('userId', named(options.latest?.users))}
-        <FormField label={t('history.text')}>
-          <TextInput value={filter.text} onChange={(text) => set({ text })} />
-        </FormField>
-      </div>
+        <FilterField label={t('history.text')}>
+          {(id) => <TextInput id={id} value={filter.text} onChange={(text) => set({ text })} />}
+        </FilterField>
+      </FilterGrid>
       <Loadable state={found}>
         {(result) =>
           result.total === 0 ? (
@@ -243,35 +246,7 @@ function HistoryDetail(props: { execution: QueryExecution; timeZone: string; onC
           {dateTime(execution.executedAt)} ・ {execution.userName} ・ {execution.connectionName} / {execution.schema}
         </p>
         {execution.savedQueryName && <p>{t('history.wasSaved', { name: execution.savedQueryName })}</p>}
-        <pre className="query-sql">{execution.sql}</pre>
-        {execution.parameters.length > 0 && (
-          <table className="list-table" aria-label={t('history.parameters')}>
-            <thead>
-              <tr>
-                <th>{t('history.parameters')}</th>
-                <th>{t('history.type')}</th>
-                <th>{t('filter.value')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {execution.parameters.map((parameter) => (
-                <tr key={parameter.name}>
-                  <td className="mono">:{parameter.name}</td>
-                  <td>{t(`query.types.${parameter.type as ParameterType}`)}</td>
-                  <td>
-                    {parameter.multiple
-                      ? (parameter.values ?? []).map((value) => formatValue(value, parameter.type, timeZone)).join(', ')
-                      : parameter.value === null
-                        ? 'NULL'
-                        : parameter.value === ''
-                          ? t('records.emptyString')
-                          : formatValue(parameter.value, parameter.type, timeZone)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <ExecutedSql execution={execution} timeZone={timeZone} />
       </div>
       <div className="button-row">
         <ReopenLink execution={execution} />

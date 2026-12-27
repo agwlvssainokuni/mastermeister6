@@ -18,13 +18,12 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { login } from '../api/client'
-import type { PublicSettings } from '../api/types'
-import { useApi } from '../api/useApi'
 import { safeNext, useSession } from '../app/session'
 import { fieldText } from '../components/problemText'
 import { Standalone } from '../components/Standalone'
 import { ErrorAlert, Loading } from '../components/Status'
 import { useSubmit } from '../components/useSubmit'
+import { usePublicSettings } from '../app/settings'
 
 /** 登録や再設定の画面から、ログインの画面へ渡すもの */
 export interface LoginState {
@@ -37,7 +36,7 @@ export function LoginPage() {
   const session = useSession()
   const [params] = useSearchParams()
   const from = useLocation().state as LoginState | null
-  const settings = useApi<PublicSettings>({ method: 'GET', path: '/api/public-settings' })
+  const settings = usePublicSettings()
   const [email, setEmail] = useState(from?.email ?? '')
   const [password, setPassword] = useState('')
   const { running, error, run } = useSubmit()
