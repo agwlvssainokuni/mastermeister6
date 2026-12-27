@@ -36,6 +36,9 @@ export interface PermissionRow {
   create: boolean | null | undefined
   delete: boolean | null | undefined
   effective: Effective
+  /** 作成と削除の実効の値。列には無い */
+  effectiveCreate?: Effective<'ALLOW' | 'DENY'>
+  effectiveDelete?: Effective<'ALLOW' | 'DENY'>
   expandable: boolean
 }
 
@@ -68,6 +71,8 @@ export function visibleRows(tree: PermissionSchema[], keyword: string, closed: S
       create: schema.create,
       delete: schema.delete,
       effective: schema.effective,
+      effectiveCreate: schema.effectiveCreate,
+      effectiveDelete: schema.effectiveDelete,
       expandable: true,
     })
     // スキーマは初めから開き、テーブルは初めは閉じておく
@@ -86,6 +91,8 @@ export function visibleRows(tree: PermissionSchema[], keyword: string, closed: S
         create: table.create,
         delete: table.delete,
         effective: table.effective,
+        effectiveCreate: table.effectiveCreate,
+        effectiveDelete: table.effectiveDelete,
         expandable: true,
       })
       if (!opened.has(rowId(tableScope))) continue

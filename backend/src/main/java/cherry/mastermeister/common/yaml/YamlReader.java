@@ -18,6 +18,7 @@ package cherry.mastermeister.common.yaml;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
 import cherry.mastermeister.common.error.FieldError;
+import java.io.StringReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,8 @@ import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.events.AliasEvent;
+import org.yaml.snakeyaml.events.Event;
 import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.NodeTuple;
@@ -62,11 +65,21 @@ public final class YamlReader {
                     .newDecoder()
                     .decode(ByteBuffer.wrap(content))
                     .toString();
+            if (content.length > MAX_BYTES) {
+                throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE);
+            }
             LoaderOptions options = new LoaderOptions();
             options.setCodePointLimit(MAX_BYTES);
             options.setMaxAliasesForCollections(0);
-            node = new Yaml(options)
-                    .compose(new java.io.StringReader(text.startsWith("\uFEFF") ? text.substring(1) : text));
+            String yaml = text.startsWith("\uFEFF") ? text.substring(1) : text;
+            for (Event event : new Yaml(options).parse(new StringReader(yaml))) {
+                if (event instanceof AliasEvent) {
+                    // 書いた人の意図と違う値になりやすく、大きくふくらませることもできる
+                    problems.add(new Problem("", event.getStartMark().getLine() + 1, FieldError.NOT_ALLOWED));
+                    return null;
+                }
+            }
+            node = new Yaml(options).compose(new StringReader(yaml));
         } catch (CharacterCodingException e) {
             problems.add(new Problem("", null, FieldError.INVALID_CHARACTER));
             return null;

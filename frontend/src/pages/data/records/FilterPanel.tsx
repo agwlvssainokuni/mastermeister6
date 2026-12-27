@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import type { ApiError } from '../../../api/problem'
 import type { ColumnDefinition } from '../../../api/types'
 import { labelText } from '../../../components/labels'
+import { optionOf } from '../../../components/options'
 import { fieldText } from '../../../components/problemText'
 import { formatValue } from '../../../components/value'
 import { operatorsOf, valueCount, type Operator } from '../../../components/operators'
@@ -149,7 +150,7 @@ function Used({ filter, columns, timeZone, nameOf, error, onApply }: UsedProps) 
     const column = columns.find((entry) => entry.name === condition.column)
     return condition.values
       .map((value) => {
-        const option = column?.options.find((entry) => entry.value === value)
+        const option = column && optionOf(column, value)
         return (
           labelText(option?.label, i18n.language) ?? (column ? formatValue(value, column.valueType, timeZone) : value)
         )

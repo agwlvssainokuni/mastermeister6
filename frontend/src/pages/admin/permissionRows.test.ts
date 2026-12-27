@@ -36,6 +36,8 @@ const table = (name: string, remarks: string | null = null) => ({
   create: null,
   delete: null,
   effective: none,
+  effectiveCreate: { ...none, value: 'DENY' as const },
+  effectiveDelete: { ...none, value: 'DENY' as const },
   columns: [column],
 })
 const TREE: PermissionSchema[] = [

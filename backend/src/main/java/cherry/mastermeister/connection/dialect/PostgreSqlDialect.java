@@ -149,6 +149,10 @@ public class PostgreSqlDialect implements Dialect {
     @Override
     public Optional<WriteFailure> classifyWriteFailure(SQLException e) {
         String state = Dialect.sqlState(e);
+        if (state.equals("23001")) {
+            // ON DELETE RESTRICT（PostgreSQL 18 から）
+            return Optional.of(WriteFailure.REFERENCED);
+        }
         if (state.equals("23503")) {
             // 参照する側とされる側で、同じ番号になる
             return Optional.of(
@@ -158,6 +162,12 @@ public class PostgreSqlDialect implements Dialect {
         }
         // トリガーの RAISE EXCEPTION
         return state.equals("P0001") ? Optional.of(WriteFailure.VALUE_REJECTED) : Dialect.super.classifyWriteFailure(e);
+    }
+
+    @Override
+    public Optional<String> violatedTable(SQLException e) {
+        ServerErrorMessage server = serverError(e);
+        return server == null ? Optional.empty() : Optional.ofNullable(server.getTable());
     }
 
     @Override

@@ -184,7 +184,10 @@ public record RecordQuery(List<Condition> conditions, String where, List<Sort> s
     }
 
     private static Sql sql(Dialect dialect, ColumnMeta meta, Operator operator, List<Object> values) {
-        String column = dialect.quote(meta.name());
+        // 列挙型の列は文字として比べる。候補に無い値は、誤りでなく、当たらないだけになる
+        String column = meta.valueType() == ValueType.STRING
+                ? dialect.likeOperand(dialect.quote(meta.name()), meta.typeName())
+                : dialect.quote(meta.name());
         Sql sql = new Sql();
         return switch (operator) {
             case IS_NULL -> sql.append(column + " IS NULL");

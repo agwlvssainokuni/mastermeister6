@@ -20,6 +20,7 @@ import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.value.ValueParser;
 import cherry.mastermeister.customization.TableCustomization.ColumnCustomization;
 import cherry.mastermeister.customization.TableCustomization.Validation;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -86,6 +87,10 @@ public final class Values {
 
     @SuppressWarnings("unchecked")
     static int compare(Object a, Object b) {
+        if (a instanceof OffsetDateTime left && b instanceof OffsetDateTime right) {
+            // compareTo は、同じ時点でも、時差が違えば違うとする
+            return left.toInstant().compareTo(right.toInstant());
+        }
         return ((Comparable<Object>) a).compareTo(b);
     }
 

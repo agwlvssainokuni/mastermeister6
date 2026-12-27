@@ -44,6 +44,9 @@ public final class TargetErrors {
             code = ErrorCode.TARGET_DB_TIMEOUT;
         } else if (handwritten && (state.startsWith("42") || state.startsWith("22") || state.equals("HY000"))) {
             code = ErrorCode.SQL_FAILED;
+        } else if (state.startsWith("22")) {
+            // 絞り込みの値が、対象DB の型に合わない
+            code = ErrorCode.VALIDATION_FAILED;
         } else if (state.startsWith("42")) {
             // 表や列が無い。取り込んだ後に、構造が変わっている
             code = ErrorCode.TARGET_DB_MISMATCH;

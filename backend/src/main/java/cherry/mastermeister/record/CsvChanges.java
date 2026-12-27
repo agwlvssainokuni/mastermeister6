@@ -23,17 +23,18 @@ import cherry.mastermeister.connection.dialect.Dialect;
 import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.value.ValueParser;
 import cherry.mastermeister.connection.value.ValueReader;
+import cherry.mastermeister.customization.Values;
 import cherry.mastermeister.record.RecordChanges.Change;
 import cherry.mastermeister.record.RecordChanges.Operation;
 import cherry.mastermeister.record.RecordTable.RecordColumn;
 import cherry.mastermeister.record.RecordTables.Target;
-import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -60,7 +61,7 @@ final class CsvChanges {
     private static final int CHUNK = 500;
     private static final int MAX_NAME = 100;
 
-    private static final Set<String> PADDED = Set.of("bpchar", "char", "character", "nchar");
+    private static final Set<ValueType> TIMES = EnumSet.of(ValueType.DATE, ValueType.DATETIME, ValueType.DATETIME_TZ);
     private static final Pattern DATE = Pattern.compile("([0-9]{4})[/-]([0-9]{1,2})[/-]([0-9]{1,2})");
     private static final Pattern DATE_TIME = Pattern.compile(DATE.pattern() + "[ T]([0-9]{1,2}:[0-9]{2}.*)");
     private static final Pattern HOUR = Pattern.compile("[0-9]:.*");
@@ -162,14 +163,35 @@ final class CsvChanges {
             values.put(column.name(), parsed.value());
         }
         if (!valid) {
+            checkOthers(row);
             return;
         }
         RecordKey key = generated ? null : new RecordKey(values);
-        if (key != null && !keys.add(identity(key))) {
+        if (key != null && !keys.add(key.identity(table))) {
             problem(row.number(), table.primaryKey().getFirst().name(), FieldError.DUPLICATE);
+            checkOthers(row);
             return;
         }
         lines.add(new Line(row, key));
+    }
+
+    /** 主キーに誤りがあって対象DB と照らせない行でも、値の形の誤りは一緒に知らせる。 */
+    private void checkOthers(Row row) {
+        for (int i = 0; i < header.size(); i++) {
+            RecordColumn column = header.get(i);
+            Cell cell = row.cell(i);
+            if (column == null || column.meta().primaryKey() || column.update() != null || cell.blank()) {
+                continue;
+            }
+            ValueParser.Result parsed = ValueParser.parse(column.meta(), textOf(column.meta(), cell));
+            String reason = parsed.isValid()
+                    ? Values.check(column.meta(), column.custom(), parsed.value())
+                            .orElse(null)
+                    : parsed.reason();
+            if (reason != null) {
+                problem(row.number(), column.name(), reason);
+            }
+        }
     }
 
     private Cell cellOf(Row row, String name) {
@@ -187,7 +209,7 @@ final class CsvChanges {
             List<Line> chunk = lines.subList(from, Math.min(from + CHUNK, lines.size()));
             Map<List<Object>, RecordRow> rows = find(connection, chunk, timeout);
             for (Line line : chunk) {
-                RecordRow row = line.key() == null ? null : rows.get(identity(line.key()));
+                RecordRow row = line.key() == null ? null : rows.get(line.key().identity(table));
                 if (row == null) {
                     create(line.row());
                 } else {
@@ -218,25 +240,8 @@ final class CsvChanges {
             while (rs.next()) {
                 RecordRow row = RecordRow.read(dialect, rs, table);
                 RecordKey key = RecordKey.parse(table, row.key(), new ArrayList<>());
-                result.put(identity(key), row);
+                result.put(key.identity(table), row);
             }
-        }
-        return result;
-    }
-
-    /** 書き方の違い（1 と 1.0、固定長の文字の後ろの空白）を除いて、主キーを比べるための形 */
-    private List<Object> identity(RecordKey key) {
-        List<Object> result = new ArrayList<>();
-        for (ColumnMeta column : table.primaryKey()) {
-            Object value = key.values().get(column.name());
-            result.add(
-                    switch (value) {
-                        case BigDecimal decimal -> decimal.stripTrailingZeros();
-                        case String text
-                        when PADDED.contains(column.typeName().toLowerCase(Locale.ROOT)) -> text.stripTrailing();
-                        case java.time.OffsetDateTime instant -> instant.toInstant();
-                        default -> value;
-                    });
         }
         return result;
     }
@@ -319,6 +324,10 @@ final class CsvChanges {
         }
         Object a = ValueParser.parse(column, now).value();
         Object b = ValueParser.parse(column, text).value();
+        if (a == null && b == null && TIMES.contains(column.valueType())) {
+            // 0000-00-00 00:00:00 のような、日時として読めない値。間の書き方だけが変わっている
+            return now.replace('T', ' ').equals(text.replace('T', ' '));
+        }
         return a != null && b != null && ValueParser.same(a, b);
     }
 

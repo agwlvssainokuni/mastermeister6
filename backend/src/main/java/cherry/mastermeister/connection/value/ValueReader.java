@@ -29,6 +29,7 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
+import java.util.Set;
 
 /** 対象DB の値を、やり取りする文字の形に直す（REC-004）。 */
 public final class ValueReader {
@@ -42,6 +43,10 @@ public final class ValueReader {
             .appendLiteral('T')
             .append(TIME)
             .toFormatter();
+
+    /** PostgreSQL のドライバーが、{@code infinity} と {@code -infinity} の代わりに返す値 */
+    private static final Set<Object> UNLIMITED = Set.of(
+            LocalDate.MAX, LocalDate.MIN, LocalDateTime.MAX, LocalDateTime.MIN, OffsetDateTime.MAX, OffsetDateTime.MIN);
 
     private ValueReader() {}
 
@@ -107,7 +112,7 @@ public final class ValueReader {
         try {
             Object value = getter.get(rs, index);
             // MariaDB のドライバーは 0000-00-00 を NULL として返す。本当の NULL なら、文字で読んでも NULL になる
-            return value == null ? rs.getString(index) : format(value);
+            return value == null || UNLIMITED.contains(value) ? rs.getString(index) : format(value);
         } catch (SQLException | DateTimeException e) {
             // MySQL の 0000-00-00 など、日時として読めない値。そのセルだけ文字のまま出す
             return rs.getString(index);

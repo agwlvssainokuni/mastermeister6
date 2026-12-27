@@ -18,9 +18,11 @@ package cherry.mastermeister.record;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import cherry.mastermeister.audit.AuditType;
 import cherry.mastermeister.connection.DbType;
 import cherry.mastermeister.support.ApiTest;
 import cherry.mastermeister.support.TargetDatabase;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /** 接続の登録 → 取込 → 権限 → 一覧を、対象DB の実物で通す。サブクラスで4種類に同じテストを流す。 */
@@ -39,6 +42,9 @@ abstract class TargetDbTest extends ApiTest {
     private String user;
     private long userId;
     private long connectionId;
+
+    @Autowired
+    private MeterRegistry meters;
 
     abstract DbType type();
 
@@ -180,7 +186,9 @@ abstract class TargetDbTest extends ApiTest {
         target.execute("CREATE TABLE \"hr\".\"temp\" (\"id\" INT NOT NULL PRIMARY KEY, \"old\" INT, \"kept\" INT)");
         try {
             importSchema();
+            grant("PRIMARY", "READ", "hr", "temp");
             grant("PRIMARY", "READ", "hr", "temp", "old");
+            assertThat(value(definition("hr", "temp"), "$.columns[*].name")).isEqualTo(List.of("id", "old", "kept"));
             target.execute("ALTER TABLE \"hr\".\"temp\" DROP COLUMN \"old\"");
             target.execute("ALTER TABLE \"hr\".\"temp\" ADD COLUMN \"new\" INT");
 
@@ -188,6 +196,8 @@ abstract class TargetDbTest extends ApiTest {
 
             assertThat(value(result, "$.removed")).isEqualTo(List.of("hr.temp.old"));
             assertThat(value(result, "$.added")).isEqualTo(List.of("hr.temp.new"));
+            // 利用者の側にも、すぐに効く
+            assertThat(value(definition("hr", "temp"), "$.columns[*].name")).isEqualTo(List.of("id", "kept", "new"));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM permissions WHERE column_name = 'old'", Integer.class))
                     .isEqualTo(1);
         } finally {
@@ -300,6 +310,27 @@ abstract class TargetDbTest extends ApiTest {
                 .isEqualTo("VIEW");
         assertThat(value(search("order_view", Map.of()), "$.total")).isEqualTo(3);
         assertThat(search("x\" = 1 OR 1=1 --", Map.of())).hasStatus(404);
+
+        // 編集もできる
+        grant("PRIMARY", "UPDATE", "sales");
+        grant("PRIMARY", "UPDATE", "sales", "商品マスタ", "商品名");
+        grant("PRIMARY", "UPDATE", "sales", "MixedCase");
+        for (var row : List.of(
+                List.of("商品マスタ", Map.of("商品コード", "P1"), "商品名", "みかん", "りんご"),
+                List.of("MixedCase", Map.of("CamelCol", "1"), "with space", "y", "x"),
+                List.of("orders", Map.of("id", "1"), "order", "5", "3"))) {
+            String table = (String) row.get(0);
+            @SuppressWarnings("unchecked")
+            Map<String, String> key = (Map<String, String>) row.get(1);
+            String column = (String) row.get(2);
+            for (Object text : row.subList(3, 5)) {
+                assertThat(apply(table, List.of(change("UPDATE", table, key, Map.of(column, (String) text)))))
+                        .as(table)
+                        .hasStatusOk();
+                assertThat(value(getRow(table, key), "$.values['" + column + "']"))
+                        .isEqualTo(text);
+            }
+        }
     }
 
     @Test
@@ -477,6 +508,14 @@ abstract class TargetDbTest extends ApiTest {
         assertThat(ids(Map.of("where", "note = 'x'' OR ''1''=''1'"))).isEmpty();
         assertThat(ids(Map.of("where", "note = '\\'''"))).isEmpty();
         assertThat(ids(Map.of("orderBy", "status, id DESC"))).isEqualTo(List.of("2", "3", "1"));
+        // 文字の連結。MySQL と MariaDB では、|| のままでは「または」になる
+        assertThat(ids(Map.of("where", "note || 'x' = '午前中x'"))).isEqualTo(List.of("3"));
+        assertThat(ids(Map.of("where", "CAST(id AS DECIMAL(10, 2)) = 3"))).isEqualTo(List.of("3"));
+        for (String type : List.of("regclass", "regrole", "xml")) {
+            assertThat(value(search("orders", Map.of("where", "CAST('x' AS " + type + ") IS NULL")), "$.reason"))
+                    .as(type)
+                    .isEqualTo("UNSUPPORTED");
+        }
         Map<String, Object> both = new HashMap<>(condition("status", "EQ", "NEW"));
         both.put("where", "id > 1 OR id < 0");
         assertThat(ids(both)).isEqualTo(List.of("3"));
@@ -580,9 +619,20 @@ abstract class TargetDbTest extends ApiTest {
             assertThat(child("amount", "1")).isEqualTo("12.50");
             assertThat(child("qty", "1")).isEqualTo("9");
             assertThat(childCount()).isEqualTo("2");
+            // 自動採番の列を NULL にしても、番号が付く
+            Map<String, String> withoutId = nullable("id", null);
+            withoutId.put("parent", "P1");
+            assertThat(apply("e_child", List.of(change("CREATE", "e_child", null, withoutId))))
+                    .hasStatusOk();
+            assertThat(child("parent", "4")).isEqualTo("P1");
+            target.execute("DELETE FROM \"sales\".\"e_child\" WHERE \"id\" = 4");
             // 書いていない列には、DB の既定値が入る
             assertThat(child("qty", "3")).isEqualTo("7");
-            String detail = auditEvents().getLast().getDetail();
+            String detail = auditEvents().stream()
+                    .filter(event -> event.getType() == AuditType.RECORDS_APPLIED)
+                    .findFirst()
+                    .orElseThrow()
+                    .getDetail();
             assertThat(detail)
                     .contains("\"created\":1", "{\"operation\":\"UPDATE\",\"key\":{\"id\":\"1\"},\"columns\":")
                     .contains("{\"operation\":\"CREATE\",\"key\":{\"id\":\"3\"}")
@@ -657,6 +707,287 @@ abstract class TargetDbTest extends ApiTest {
             assertThat(audits()).contains("RECORDS_APPLIED:FAILURE:CHANGES_REJECTED");
             assertThat(audits()).doesNotContain("RECORDS_APPLIED:SUCCESS");
         });
+    }
+
+    @Test
+    void 参照されている側か_参照する側かを_操作から見分ける() {
+        target.execute(
+                "CREATE TABLE \"sales\".\"r_parent\" (\"id\" INT NOT NULL PRIMARY KEY, \"alt\" INT NOT NULL UNIQUE)",
+                "CREATE TABLE \"sales\".\"r_child\" (\"id\" INT NOT NULL PRIMARY KEY, \"parent\" INT,"
+                        + " CONSTRAINT \"fk_r_child\" FOREIGN KEY (\"parent\") REFERENCES \"sales\".\"r_parent\" (\"alt\")"
+                        + " ON DELETE RESTRICT)",
+                "INSERT INTO \"sales\".\"r_parent\" VALUES (1, 10)",
+                "INSERT INTO \"sales\".\"r_child\" VALUES (1, 10)");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("DELETE", "ALLOW", "sales");
+            Map<String, String> one = Map.of("id", "1");
+            assertRejected(
+                    apply("r_parent", List.of(change("DELETE", "r_parent", one, Map.of()))), 0, null, "REFERENCED");
+            assertRejected(
+                    apply("r_parent", List.of(change("UPDATE", "r_parent", one, Map.of("alt", "11")))),
+                    0,
+                    null,
+                    "REFERENCED");
+            assertRejected(
+                    apply("r_child", List.of(change("UPDATE", "r_child", one, Map.of("parent", "99")))),
+                    0,
+                    "parent",
+                    "REFERENCE_NOT_FOUND");
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"r_child\"", "DROP TABLE \"sales\".\"r_parent\"");
+        }
+    }
+
+    @Test
+    void 対象DB_の利用者に書き込みの権限が無ければ_そのことを伝える() {
+        String grants = type().dialect().catalogIsSchema() ? "'reader'@'%'" : "reader";
+        target.execute(
+                switch (type()) {
+                    case H2 ->
+                        new String[] {"CREATE USER reader PASSWORD 'test'", "GRANT SELECT ON SCHEMA \"sales\" TO reader"
+                        };
+                    case POSTGRESQL ->
+                        new String[] {
+                            "CREATE ROLE reader LOGIN PASSWORD 'test'",
+                            "GRANT USAGE ON SCHEMA \"sales\" TO reader",
+                            "GRANT SELECT ON ALL TABLES IN SCHEMA \"sales\" TO reader"
+                        };
+                    case MYSQL, MARIADB ->
+                        new String[] {
+                            "CREATE USER " + grants + " IDENTIFIED BY 'test'", "GRANT SELECT ON *.* TO " + grants
+                        };
+                });
+        try {
+            Map<String, Object> settings = new HashMap<>(target.settings("見るだけ"));
+            settings.put("username", "reader");
+            settings.put("password", "test");
+            connectionId = ((Number) read(post("/api/admin/connections", admin, settings), "$.id")).longValue();
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("CREATE", "ALLOW", "sales");
+            grant("DELETE", "ALLOW", "sales");
+            Map<String, String> key = Map.of("商品コード", "P1");
+            for (var change : List.of(
+                    change("UPDATE", "商品マスタ", key, Map.of("商品名", "x")),
+                    change("DELETE", "商品マスタ", key, Map.of()),
+                    change("CREATE", "商品マスタ", null, Map.of("商品コード", "P9")))) {
+                assertRejected(apply("商品マスタ", List.of(change)), 0, null, "DENIED_BY_DATABASE");
+            }
+            assertThat(put("/api/admin/connections/" + connectionId, admin, new HashMap<>(target.settings("見るだけ"))))
+                    .hasStatusOk();
+            // 設定を変えると、すぐに新しい設定でつなぐ
+            assertThat(apply("商品マスタ", List.of(change("UPDATE", "商品マスタ", key, Map.of("商品名", "りんご")))))
+                    .hasStatusOk();
+        } finally {
+            if (type() == DbType.POSTGRESQL) {
+                target.execute("DROP OWNED BY reader");
+            }
+            target.execute((type().dialect().catalogIsSchema()
+                            ? "DROP USER "
+                            : type() == DbType.H2 ? "DROP USER " : "DROP ROLE ")
+                    + grants);
+        }
+    }
+
+    /** MySQL のドライバーは、既定値が式の列を、計算で決まる列と見分けられない */
+    @Test
+    void 既定値が式の列は変えられ_計算で決まる列は変えられない() {
+        target.execute("CREATE TABLE \"sales\".\"stamped\" (\"id\" INT NOT NULL PRIMARY KEY,"
+                + " \"made_at\" " + (type().dialect().catalogIsSchema() ? "DATETIME" : "TIMESTAMP")
+                + " DEFAULT CURRENT_TIMESTAMP NOT NULL,"
+                + " \"twice\" INT GENERATED ALWAYS AS (\"id\" * 2)" + (type() == DbType.H2 ? "" : " STORED") + ")");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("CREATE", "ALLOW", "sales");
+            assertThat(value(definition("sales", "stamped"), "$.columns[*].updateRestriction"))
+                    .isEqualTo(java.util.Arrays.asList("PRIMARY_KEY", null, "UNSUPPORTED_TYPE"));
+            assertThat(apply(
+                            "stamped",
+                            List.of(
+                                    change(
+                                            "CREATE",
+                                            "stamped",
+                                            null,
+                                            Map.of("id", "1", "made_at", "2026-01-01T00:00:00")),
+                                    change("CREATE", "stamped", null, Map.of("id", "2")))))
+                    .hasStatusOk();
+            assertThat(apply(
+                            "stamped",
+                            List.of(change(
+                                    "UPDATE", "stamped", Map.of("id", "2"), Map.of("made_at", "2026-02-01T00:00:00")))))
+                    .hasStatusOk();
+            assertThat(value(search("stamped", Map.of()), "$.items[*].values.made_at"))
+                    .isEqualTo(List.of("2026-01-01T00:00:00", "2026-02-01T00:00:00"));
+            assertThat(value(search("stamped", Map.of()), "$.items[*].values.twice"))
+                    .isEqualTo(List.of("2", "4"));
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"stamped\"");
+        }
+    }
+
+    @Test
+    void PostgreSQL_だけにある値と制約も扱える() {
+        assumeTrue(type() == DbType.POSTGRESQL);
+        target.execute(
+                "CREATE TYPE \"sales\".\"mood\" AS ENUM ('good', 'bad')",
+                "CREATE TABLE \"sales\".\"pg_only\" (\"id\" INT NOT NULL PRIMARY KEY, \"mood\" \"sales\".\"mood\","
+                        + " \"until\" DATE, \"at\" TIMESTAMP, \"atz\" TIMESTAMPTZ,"
+                        + " \"seat\" INT CONSTRAINT \"uq_pg_seat\" UNIQUE DEFERRABLE INITIALLY DEFERRED)",
+                "INSERT INTO \"sales\".\"pg_only\" VALUES (1, 'good', 'infinity', '-infinity', 'infinity', 1)",
+                "INSERT INTO \"sales\".\"pg_only\" VALUES (2, 'bad', '2026-12-27', NULL, NULL, 2)");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            MvcTestResult rows = search("pg_only", Map.of());
+            assertThat(value(rows, "$.items[0].values.until")).isEqualTo("infinity");
+            assertThat(value(rows, "$.items[0].values.at")).isEqualTo("-infinity");
+            assertThat(value(rows, "$.items[0].values.atz")).isEqualTo("infinity");
+            // 列挙型の候補に無い値は、当たらないだけ
+            assertThat(value(search("pg_only", condition("mood", "EQ", "ugly")), "$.total"))
+                    .isEqualTo(0);
+            assertThat(value(search("pg_only", condition("mood", "NE", "good")), "$.total"))
+                    .isEqualTo(1);
+            assertThat(value(search("pg_only", condition("mood", "IN", "good", "ugly")), "$.total"))
+                    .isEqualTo(1);
+            // 確定のときに初めて断られる制約では、どの行かは分からない
+            MvcTestResult late =
+                    apply("pg_only", List.of(change("UPDATE", "pg_only", Map.of("id", "1"), Map.of("seat", "2"))));
+            assertThat(late).as(body(late)).hasStatus(409);
+            assertThat(value(late, "$.rowErrors[0].index")).isNull();
+            assertThat(value(late, "$.rowErrors[0].reason")).isEqualTo("DUPLICATE");
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"pg_only\"", "DROP TYPE \"sales\".\"mood\"");
+        }
+    }
+
+    @Test
+    void 誤りのあった列を_ほかの列と取り違えない() {
+        // 文言に SQL の全文が入るのは、H2 だけ
+        assumeTrue(type() == DbType.H2);
+        withEditTables(() -> {
+            Map<String, String> values = new java.util.LinkedHashMap<>();
+            values.put("parent", "P2");
+            values.put("amount", "1");
+            values.put("email", "a@x");
+            assertRejected(
+                    apply("e_child", List.of(change("UPDATE", "e_child", Map.of("id", "2"), values))),
+                    0,
+                    "email",
+                    "DUPLICATE");
+            values.put("email", "c@x");
+            values.put("qty", "-1");
+            MvcTestResult check = apply("e_child", List.of(change("UPDATE", "e_child", Map.of("id", "2"), values)));
+            assertThat(value(check, "$.rowErrors[0].reason")).isEqualTo("VALUE_REJECTED");
+            assertThat(value(check, "$.rowErrors[0].column")).isIn("qty", null);
+        });
+    }
+
+    private double sqlCount() {
+        return meters.find("mm.target.sql").timers().stream()
+                .mapToLong(io.micrometer.core.instrument.Timer::count)
+                .sum();
+    }
+
+    /** COM-023。取り込んだ構造に無い名前は、対象DB に届く前に断る */
+    @Test
+    void 細工した名前は_どの_API_でも断り_対象DB_に_SQL_を流さない() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        grant("CREATE", "ALLOW", "sales");
+        grant("DELETE", "ALLOW", "sales");
+        String evil = "x\" = 1 OR 1=1 --";
+        Object version = value(definition("sales", "orders"), "$.version");
+        String rowVersion =
+                value(getRow("orders", Map.of("id", "1")), "$.rowVersion").toString();
+        String base = "/api/connections/" + connectionId;
+        List<Object[]> requests = new ArrayList<>();
+        for (Map<String, Object> place : List.of(
+                Map.<String, Object>of("schema", evil, "table", "orders"),
+                Map.<String, Object>of("schema", "sales", "table", evil))) {
+            for (String path : List.of(
+                    "/tables/definition",
+                    "/tables/structure",
+                    "/records/search",
+                    "/records/export",
+                    "/records/get",
+                    "/records/apply",
+                    "/references/search")) {
+                Map<String, Object> body = new HashMap<>(place);
+                body.put("key", Map.of("id", "1"));
+                body.put("definitionVersion", version);
+                body.put("changes", List.of(Map.of("operation", "CREATE", "values", Map.of("status", "x"))));
+                body.put("column", "customer_code");
+                requests.add(new Object[] {path, body});
+            }
+        }
+        Map<String, Object> orders = Map.of("schema", "sales", "table", "orders");
+        for (var more : List.<Map.Entry<String, Map<String, Object>>>of(
+                Map.entry("/records/search", condition(evil, "EQ", "1")),
+                Map.entry("/records/search", Map.of("sort", List.of(Map.of("column", evil, "descending", false)))),
+                Map.entry("/records/search", Map.of("where", evil)),
+                Map.entry("/records/search", Map.of("orderBy", evil)),
+                Map.entry("/records/export", condition(evil, "EQ", "1")),
+                Map.entry("/records/get", Map.of("key", Map.of(evil, "1"))),
+                Map.entry("/references/search", Map.of("column", evil)),
+                Map.entry(
+                        "/records/apply",
+                        Map.of(
+                                "definitionVersion",
+                                version,
+                                "changes",
+                                List.of(Map.of(
+                                        "operation",
+                                        "UPDATE",
+                                        "key",
+                                        Map.of(evil, "1"),
+                                        "rowVersion",
+                                        rowVersion,
+                                        "values",
+                                        Map.of("status", "x"))))),
+                Map.entry(
+                        "/records/apply",
+                        Map.of(
+                                "definitionVersion",
+                                version,
+                                "changes",
+                                List.of(Map.of(
+                                        "operation",
+                                        "UPDATE",
+                                        "key",
+                                        Map.of("id", "1"),
+                                        "rowVersion",
+                                        rowVersion,
+                                        "values",
+                                        Map.of(evil, "x"))))))) {
+            Map<String, Object> body = new HashMap<>(orders);
+            body.putAll(more.getValue());
+            requests.add(new Object[] {more.getKey(), body});
+        }
+        requests.add(new Object[] {"/queries/run", Map.of("schema", evil, "sql", "SELECT 1")});
+        requests.add(new Object[] {
+            "/queries/run", Map.of("schema", "sales", "sql", "SELECT * FROM \"" + evil.replace("\"", "\"\"") + "\"")
+        });
+        requests.add(new Object[] {"/queries/tables", Map.of("schema", evil)});
+
+        double before = sqlCount();
+        for (Object[] request : requests) {
+            MvcTestResult result = post(base + request[0], user, request[1]);
+            assertThat(result.getResponse().getStatus())
+                    .as(request[0] + " " + request[1] + " " + body(result))
+                    .isIn(400, 404);
+        }
+        MvcTestResult csv = upload(
+                base + "/records/import",
+                user,
+                (("id,\"" + evil.replace("\"", "\"\"") + "\"\n1,2\n")).getBytes(StandardCharsets.UTF_8),
+                Map.of("schema", "sales", "table", "orders", "definitionVersion", version.toString()));
+        assertThat(csv).hasStatus(400);
+        assertThat(sqlCount()).isEqualTo(before);
+        assertThat(target.queryString("SELECT COUNT(*) FROM \"sales\".\"orders\""))
+                .isEqualTo("3");
     }
 
     @Test
@@ -797,6 +1128,14 @@ abstract class TargetDbTest extends ApiTest {
             assertThat(value(rows, "$.items[0].values.dt")).asString().startsWith("0000-00-00");
             assertThat(value(rows, "$.items[0].values.ts")).asString().startsWith("0000-00-00");
             assertThat(value(rows, "$.items[1].values.dt")).isEqualTo("2026-12-27T09:30:00");
+            // 読めない日付があっても、出力した CSV は、そのまま取り込める
+            assertImported(
+                    importCsv(
+                            "e_zero",
+                            exportCsv("e_zero", Map.of()).getResponse().getContentAsByteArray()),
+                    0,
+                    0,
+                    2);
             MvcTestResult fixed = apply(
                     "e_zero",
                     List.of(change(
@@ -1067,6 +1406,10 @@ abstract class TargetDbTest extends ApiTest {
                             "4 id INVALID_VALUE",
                             "5 amount TOO_MANY_DIGITS",
                             "6  MALFORMED");
+            // 主キーに誤りがある行でも、ほかの列の誤りを一緒に知らせる
+            assertThat(csvErrors(importCsv("e_child", "id,parent,qty\nあ,P1,x\n1,P1,1\n1,P1,y\n")))
+                    .containsExactly(
+                            "2 id INVALID_VALUE", "2 qty INVALID_VALUE", "4 id DUPLICATE", "4 qty INVALID_VALUE");
             assertThat(csvErrors(importCsv("e_child", "id,salary,qty,qty\n")))
                     .containsExactly("1 salary UNKNOWN_FIELD", "1 qty DUPLICATE");
             assertThat(csvErrors(importCsv("e_parent", "name\n親\n"))).containsExactly("1 code REQUIRED");

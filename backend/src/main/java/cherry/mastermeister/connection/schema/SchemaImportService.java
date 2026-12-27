@@ -26,6 +26,7 @@ import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.TargetDatabases;
 import cherry.mastermeister.connection.schema.ImportResult.SchemaResult;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,7 +46,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SchemaImportService {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaImportService.class);
-    private static final int TIMEOUT_MS = 60_000;
+    private static final Duration TIMEOUT = Duration.ofSeconds(60);
 
     private final ConnectionService connections;
     private final TargetDatabases databases;
@@ -112,15 +113,26 @@ public class SchemaImportService {
             TargetConnection connection, Map<String, List<TableMeta>> found, Map<String, SchemaResult> results) {
         try {
             databases.run(connection, target -> {
-                target.setNetworkTimeout(Runnable::run, TIMEOUT_MS);
+                long end = System.nanoTime() + TIMEOUT.toNanos();
+                target.setNetworkTimeout(Runnable::run, (int) TIMEOUT.toMillis());
                 SchemaReader reader =
                         new SchemaReader(target, connection.getDbType().dialect());
+                boolean lost = false;
                 for (String schema : reader.schemas(connections.schemasToImport(connection))) {
+                    int rest = (int) Duration.ofNanos(end - System.nanoTime()).toMillis();
+                    if (lost || rest <= 0) {
+                        // つながりが切れたか、時間切れになった後の分。読み終えたものは取り込む
+                        results.put(schema, new SchemaResult(schema, "READ_FAILED"));
+                        continue;
+                    }
                     try {
+                        // 上限は、通信1回ごとでなく全体で数える
+                        target.setNetworkTimeout(Runnable::run, rest);
                         found.put(schema, reader.tables(schema));
                         results.put(schema, new SchemaResult(schema, null));
                     } catch (SQLException e) {
-                        if (target.isClosed() || !target.isValid(5)) {
+                        lost = target.isClosed() || !target.isValid(5);
+                        if (lost && found.isEmpty()) {
                             throw e;
                         }
                         log.warn("スキーマの取込に失敗しました: 接続 {} SQLState {}", connection.getId(), e.getSQLState());
@@ -184,7 +196,9 @@ public class SchemaImportService {
                     added.add(name);
                     return;
                 }
-                if (previous.view() != table.view() || !Objects.equals(previous.constraints(), table.constraints())) {
+                if (previous.view() != table.view()
+                        || !Objects.equals(previous.remarks(), table.remarks())
+                        || !Objects.equals(previous.constraints(), table.constraints())) {
                     changed.add(name);
                 }
                 for (ColumnMeta column : table.columns()) {

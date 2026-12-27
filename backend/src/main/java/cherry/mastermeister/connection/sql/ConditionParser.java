@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.sf.jsqlparser.JSQLParserException;
@@ -125,15 +126,48 @@ public final class ConditionParser {
             Map.entry(Addition.class, "+"),
             Map.entry(Subtraction.class, "-"),
             Map.entry(Multiplication.class, "*"),
-            Map.entry(Division.class, "/"),
-            Map.entry(Concat.class, "||"));
+            Map.entry(Division.class, "/"));
 
     private static final Pattern TIME_KEY = Pattern.compile("(?i)CURRENT_(DATE|TIMESTAMP)(\\(\\))?");
     private static final Pattern DATE_LITERAL = Pattern.compile("'[0-9:. TZ+-]{1,40}'");
     private static final Pattern NUMBER =
             Pattern.compile("[0-9]+(\\.[0-9]*)?([eE][+-]?[0-9]{1,3})?|\\.[0-9]+([eE][+-]?[0-9]{1,3})?");
+    /** 型の名前と、長さや桁数 */
     private static final Pattern TYPE =
-            Pattern.compile("[A-Za-z][A-Za-z0-9 ]{0,40}( ?\\( ?[0-9]{1,5}( ?, ?[0-9]{1,5})? ?\\))?");
+            Pattern.compile("([A-Za-z][A-Za-z0-9 ]{0,40}?)( ?\\( ?[0-9]{1,5}( ?, ?[0-9]{1,5})? ?\\))?");
+
+    /** 型の名前に使える語。PostgreSQL の regclass のような、見えないテーブルがあるかを調べられる型は入れない */
+    private static final Set<String> TYPE_WORDS = Set.of(
+            "CHAR",
+            "CHARACTER",
+            "VARYING",
+            "VARCHAR",
+            "NCHAR",
+            "NVARCHAR",
+            "TEXT",
+            "SMALLINT",
+            "INT",
+            "INTEGER",
+            "BIGINT",
+            "TINYINT",
+            "SIGNED",
+            "UNSIGNED",
+            "DECIMAL",
+            "NUMERIC",
+            "REAL",
+            "FLOAT",
+            "DOUBLE",
+            "PRECISION",
+            "BOOLEAN",
+            "DATE",
+            "TIME",
+            "DATETIME",
+            "TIMESTAMP",
+            "WITH",
+            "WITHOUT",
+            "ZONE",
+            "UUID");
+
     private static final Pattern FIELD = Pattern.compile("[A-Za-z]{1,20}");
 
     private final Dialect dialect;
@@ -309,6 +343,8 @@ public final class ConditionParser {
                 case ParenthesedSelect select -> throw reject(Reason.SUBQUERY, select.toString());
                 case Select select -> throw reject(Reason.SUBQUERY, select.toString());
                 case ParenthesedExpressionList<?> list when list.size() == 1 -> "(" + write(list.getFirst()) + ")";
+                case Concat concat ->
+                    dialect.concat(write(concat.getLeftExpression()), write(concat.getRightExpression()));
                 case BinaryExpression binary
                 when OPERATORS.containsKey(binary.getClass()) ->
                     "(" + write(binary.getLeftExpression()) + " " + OPERATORS.get(binary.getClass()) + " "
@@ -412,7 +448,10 @@ public final class ConditionParser {
 
     private String cast(CastExpression cast) {
         String type = cast.getColDataType() == null ? "" : cast.getColDataType().toString();
-        if (!TYPE.matcher(type).matches()
+        Matcher name = TYPE.matcher(type);
+        if (!name.matches()
+                || !TYPE_WORDS.containsAll(
+                        List.of(name.group(1).strip().toUpperCase(Locale.ROOT).split(" +")))
                 || cast.getFormat() != null
                 || cast.isImplicitCast()
                 || !"CAST".equalsIgnoreCase(cast.keyword)) {

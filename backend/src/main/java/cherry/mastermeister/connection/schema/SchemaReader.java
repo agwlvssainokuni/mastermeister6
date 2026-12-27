@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -101,12 +102,13 @@ final class SchemaReader {
 
     private Map<String, List<ColumnMeta>> columns(String schema) throws SQLException {
         record Ordered(int ordinal, ColumnMeta column) {}
+        Optional<Set<List<String>>> generated = dialect.generatedColumns(connection, schema);
         Map<String, List<Ordered>> found = new HashMap<>();
         try (ResultSet rs = metaData.getColumns(catalogOf(schema), patternOf(schema), "%", "%")) {
             while (rs.next()) {
                 if (inSchema(rs, schema)) {
                     found.computeIfAbsent(rs.getString("TABLE_NAME"), key -> new ArrayList<>())
-                            .add(new Ordered(rs.getInt("ORDINAL_POSITION"), column(rs)));
+                            .add(new Ordered(rs.getInt("ORDINAL_POSITION"), column(rs, generated.orElse(null))));
                 }
             }
         }
@@ -120,7 +122,8 @@ final class SchemaReader {
         return result;
     }
 
-    private ColumnMeta column(ResultSet rs) throws SQLException {
+    /** @param generated 計算で決まる列。null なら、ドライバーの答えを使う */
+    private ColumnMeta column(ResultSet rs, Set<List<String>> generated) throws SQLException {
         int jdbcType = rs.getInt("DATA_TYPE");
         String typeName = rs.getString("TYPE_NAME");
         int size = rs.getInt("COLUMN_SIZE");
@@ -143,7 +146,9 @@ final class SchemaReader {
                 rs.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
                 truncate(rs.getString("COLUMN_DEF")),
                 "YES".equals(rs.getString("IS_AUTOINCREMENT")),
-                "YES".equals(rs.getString("IS_GENERATEDCOLUMN")),
+                generated == null
+                        ? "YES".equals(rs.getString("IS_GENERATEDCOLUMN"))
+                        : generated.contains(List.of(rs.getString("TABLE_NAME"), rs.getString("COLUMN_NAME"))),
                 null,
                 blankToNull(rs.getString("REMARKS")));
     }

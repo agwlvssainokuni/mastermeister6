@@ -89,6 +89,12 @@
   white-space: nowrap;
 }
 
+.permissions-effective {
+  display: block;
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
 .permissions-level--read {
   background: color-mix(in srgb, var(--color-success) 18%, var(--color-surface));
   color: var(--color-text);

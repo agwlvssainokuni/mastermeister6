@@ -16,7 +16,7 @@
 import { Checkbox, Icon, Select } from 'make-you-chic-ui'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import type { PrimaryLevel } from '../../api/types'
+import type { Effective, PrimaryLevel } from '../../api/types'
 import { scopeName, type PermissionRow } from './permissionRows'
 
 export interface Change {
@@ -42,8 +42,8 @@ const DEPTH = { SCHEMA: 0, TABLE: 1, COLUMN: 2 }
 const MARK = { primaryKey: 'PK', foreignKey: 'FK', notNull: 'NN' }
 
 /** 実効の値が、どの設定から来たか */
-function sourceText(row: PermissionRow, t: TFunction): string {
-  const { scope, level, group } = row.effective
+function sourceText(row: PermissionRow, effective: Effective<unknown>, t: TFunction): string {
+  const { scope, level, group } = effective
   if (scope === null || level === null) return t('permissions.sourceNone')
   const names = { level: t(`permissions.scope.${level}`), name: scope }
   if (group !== null) return t('permissions.sourceGroup', { ...names, group })
@@ -94,18 +94,33 @@ function Row({ row, saving, ...props }: PermissionTreeProps & { row: PermissionR
   /** 画面に見せる値。保存の途中なら、選んだ値 */
   const shown = (field: Change['field'], stored: string) =>
     saving?.field === field && saving.rows.some((entry) => entry.id === row.id) ? (saving.value ?? '') : stored
-  const auxiliary = (field: 'CREATE' | 'DELETE', value: boolean | null | undefined, label: string) =>
+  const auxiliary = (
+    field: 'CREATE' | 'DELETE',
+    value: boolean | null | undefined,
+    effective: Effective<'ALLOW' | 'DENY'> | undefined,
+    label: string,
+  ) =>
     value !== undefined && (
-      <Select
-        aria-label={label}
-        value={shown(field, value === null ? '' : value ? 'ALLOW' : 'DENY')}
-        options={[
-          { value: '', label: t('permissions.unsetShort') },
-          { value: 'ALLOW', label: t('permissions.allow') },
-          { value: 'DENY', label: t('permissions.deny') },
-        ]}
-        onChange={(next) => change(field, next)}
-      />
+      <>
+        <Select
+          aria-label={label}
+          value={shown(field, value === null ? '' : value ? 'ALLOW' : 'DENY')}
+          options={[
+            { value: '', label: t('permissions.unsetShort') },
+            { value: 'ALLOW', label: t('permissions.allow') },
+            { value: 'DENY', label: t('permissions.deny') },
+          ]}
+          onChange={(next) => change(field, next)}
+        />
+        {/* 設定した値と同じになるときは出さない */}
+        {value === null && effective && (
+          <span className="muted permissions-effective" title={sourceText(row, effective, t)}>
+            {t('permissions.effectiveOf', {
+              value: t(effective.value === 'ALLOW' ? 'permissions.allow' : 'permissions.deny'),
+            })}
+          </span>
+        )}
+      </>
     )
   return (
     <tr className={row.level === 'SCHEMA' ? 'permissions-schema' : undefined}>
@@ -165,9 +180,9 @@ function Row({ row, saving, ...props }: PermissionTreeProps & { row: PermissionR
           {t(`permissions.level.${row.effective.value}`)}
         </span>
       </td>
-      <td className="muted">{sourceText(row, t)}</td>
-      <td>{auxiliary('CREATE', row.create, t('permissions.createOf', { name }))}</td>
-      <td>{auxiliary('DELETE', row.delete, t('permissions.deleteOf', { name }))}</td>
+      <td className="muted">{sourceText(row, row.effective, t)}</td>
+      <td>{auxiliary('CREATE', row.create, row.effectiveCreate, t('permissions.createOf', { name }))}</td>
+      <td>{auxiliary('DELETE', row.delete, row.effectiveDelete, t('permissions.deleteOf', { name }))}</td>
     </tr>
   )
 }

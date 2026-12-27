@@ -169,7 +169,12 @@ final class CustomizationParser {
         } else if (widget != null && !widget.needsOptions() && entry.has("options")) {
             entry.problem("options", FieldError.NOT_ALLOWED);
         } else if (widget == null && !options.isEmpty()) {
-            widget = Widget.SELECT;
+            if (Widget.of(column.valueType()).contains(Widget.SELECT)) {
+                widget = Widget.SELECT;
+            } else if (column.valueType().isEditable()) {
+                // 日付と時刻は、選択肢から選ばせられない
+                entry.problem("options", FieldError.NOT_ALLOWED);
+            }
         }
         boolean readOnly = Boolean.TRUE.equals(entry.bool("readOnly"));
         boolean hidden = Boolean.TRUE.equals(entry.bool("hidden"));

@@ -180,8 +180,7 @@ class RecordApplyService {
                 .sorted(Comparator.comparing(change -> change.key().values().toString()))
                 .toList();
         for (Prepared change : existing) {
-            Optional<RecordRow> current = change.key()
-                    .find(connection, target, true, properties.target().statementTimeout());
+            Optional<RecordRow> current = lock(connection, target, change);
             if (current.isEmpty()) {
                 errors.add(new RowError(change.index(), null, "ROW_NOT_FOUND", null));
             } else if (!current.get().rowVersion().equals(change.rowVersion())) {
@@ -191,6 +190,23 @@ class RecordApplyService {
         if (!errors.isEmpty()) {
             errors.sort(Comparator.comparing(RowError::index));
             throw rejected(errors);
+        }
+    }
+
+    private Optional<RecordRow> lock(Connection connection, Target target, Prepared change) throws SQLException {
+        try {
+            return change.key()
+                    .find(connection, target, true, properties.target().statementTimeout());
+        } catch (SQLException e) {
+            // 書き込みの権限が無ければ、書く前の排他で断られる
+            if (target.dialect()
+                    .classifyWriteFailure(e)
+                    .filter(WriteFailure.DENIED_BY_DATABASE::equals)
+                    .isPresent()) {
+                throw rejected(
+                        List.of(new RowError(change.index(), null, WriteFailure.DENIED_BY_DATABASE.name(), null)));
+            }
+            throw e;
         }
     }
 
@@ -212,10 +228,29 @@ class RecordApplyService {
         } catch (SQLException e) {
             WriteFailure failure = target.dialect()
                     .classifyWriteFailure(e)
+                    .map(found -> direction(found, target, change.operation(), e))
                     .orElseThrow(() -> TargetErrors.reading(connectionId, e, false));
-            throw rejected(List.of(
-                    new RowError(change.index(), columnOf(target.table(), change, failure, e), failure.name(), null)));
+            throw rejected(
+                    List.of(new RowError(change.index(), columnOf(target, change, failure, e), failure.name(), null)));
         }
+    }
+
+    /** 参照のどちらの側の問題か。対象DB の文言は、設定された言語によって変わるため、操作と制約の持ち主で決める。 */
+    private static WriteFailure direction(WriteFailure failure, Target target, Operation operation, SQLException e) {
+        if (failure != WriteFailure.REFERENCED && failure != WriteFailure.REFERENCE_NOT_FOUND) {
+            return failure;
+        }
+        return switch (operation) {
+            case CREATE -> WriteFailure.REFERENCE_NOT_FOUND;
+            case DELETE -> WriteFailure.REFERENCED;
+            case UPDATE ->
+                target.dialect()
+                        .violatedTable(e)
+                        .map(owner -> owner.equals(target.table().table().name())
+                                ? WriteFailure.REFERENCE_NOT_FOUND
+                                : WriteFailure.REFERENCED)
+                        .orElse(failure);
+        };
     }
 
     /** 確かめを確定のときまで遅らせる制約（DEFERRABLE）は、ここで初めて断られる。どの行かは分からない。 */
@@ -307,8 +342,10 @@ class RecordApplyService {
      *
      * @return 見せてよい列で、1つに決まるときだけ
      */
-    private static String columnOf(RecordTable table, Prepared change, WriteFailure failure, SQLException e) {
-        String message = String.valueOf(e.getMessage());
+    private static String columnOf(Target target, Prepared change, WriteFailure failure, SQLException e) {
+        RecordTable table = target.table();
+        // H2 の文言には SQL の全文が付いていて、変えた列の名前がすべて入っている
+        String message = target.dialect().errorMessage(e);
         List<String> candidates = new ArrayList<>();
         for (ConstraintMeta constraint : table.table().constraints()) {
             boolean related = (failure == WriteFailure.DUPLICATE && constraint.kind() == ConstraintMeta.Kind.UNIQUE)

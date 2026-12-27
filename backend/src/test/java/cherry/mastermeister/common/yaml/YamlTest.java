@@ -106,7 +106,7 @@ class YamlTest {
 
     @Example
     void 読めない書き方は_行を付けて断る() {
-        for (String text : List.of("a: [1", "a: 1\nb: ]", "a: &x [1]\nb: *x", "a: 1\n---\nb: 2")) {
+        for (String text : List.of("a: [1", "a: 1\nb: ]", "a: 1\n---\nb: 2")) {
             YamlReader reader = new YamlReader();
             assertThat(reader.read(bytes(text), "a", "b")).as(text).isNull();
             assertThat(problems(reader))
@@ -115,6 +115,10 @@ class YamlTest {
                     .extracting(Problem::reason)
                     .isEqualTo("MALFORMED");
         }
+        // 別名は、中身が文字1つでも使えない
+        YamlReader alias = new YamlReader();
+        assertThat(alias.read(bytes("a: &x 1\nb: *x"), "a", "b")).isNull();
+        assertThat(problems(alias)).containsExactly(new Problem("", 2, "NOT_ALLOWED"));
         YamlReader broken = new YamlReader();
         assertThat(broken.read(new byte[] {'a', (byte) 0xFF}, "a")).isNull();
         assertThat(problems(broken)).extracting(Problem::reason).containsExactly("INVALID_CHARACTER");

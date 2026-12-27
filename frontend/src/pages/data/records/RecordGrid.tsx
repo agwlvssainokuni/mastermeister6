@@ -179,15 +179,19 @@ export function RecordGrid(props: RecordGridProps) {
                 {t('records.revert')}
               </Button>
             ) : (
-              definition.deleteRestriction === null && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => row.base && onEdit({ type: 'delete', base: row.base })}
-                >
-                  {t('records.delete')}
-                </Button>
-              )
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={definition.deleteRestriction !== null}
+                title={
+                  definition.deleteRestriction === null
+                    ? undefined
+                    : t(`records.restrictions.${definition.deleteRestriction}`)
+                }
+                onClick={() => row.base && onEdit({ type: 'delete', base: row.base })}
+              >
+                {t('records.delete')}
+              </Button>
             )}
           </div>
         )

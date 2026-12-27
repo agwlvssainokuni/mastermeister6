@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -171,6 +172,29 @@ public class MySqlDialect implements Dialect {
         try (Statement statement = connection.createStatement()) {
             statement.execute("SET SESSION max_execution_time = " + limit.toMillis());
         }
+    }
+
+    /** 既定の設定では、{@code ||} は「または」になる。 */
+    @Override
+    public String concat(String left, String right) {
+        return "CONCAT(" + left + ", " + right + ")";
+    }
+
+    /** Connector/J は、既定値が式の列（{@code DEFAULT CURRENT_TIMESTAMP} など）も、計算で決まる列とみなす。 */
+    @Override
+    public Optional<Set<List<String>>> generatedColumns(Connection connection, String schema) throws SQLException {
+        Set<List<String>> result = new HashSet<>();
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = ? AND GENERATION_EXPRESSION <> ''")) {
+            statement.setString(1, schema);
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    result.add(List.of(rs.getString(1), rs.getString(2)));
+                }
+            }
+        }
+        return Optional.of(result);
     }
 
     @Override

@@ -287,8 +287,8 @@ export interface PermissionSubject {
 export type PrimaryLevel = 'NONE' | 'READ' | 'UPDATE'
 export type ScopeLevel = 'SCHEMA' | 'TABLE' | 'COLUMN'
 
-export interface Effective {
-  value: PrimaryLevel
+export interface Effective<T = PrimaryLevel> {
+  value: T
   scope: string | null
   level: ScopeLevel | null
   group: string | null
@@ -313,6 +313,8 @@ export interface PermissionTable {
   create: boolean | null
   delete: boolean | null
   effective: Effective
+  effectiveCreate: Effective<'ALLOW' | 'DENY'>
+  effectiveDelete: Effective<'ALLOW' | 'DENY'>
   columns: PermissionColumn[]
 }
 
@@ -322,6 +324,8 @@ export interface PermissionSchema {
   create: boolean | null
   delete: boolean | null
   effective: Effective
+  effectiveCreate: Effective<'ALLOW' | 'DENY'>
+  effectiveDelete: Effective<'ALLOW' | 'DENY'>
   tables: PermissionTable[]
 }
 

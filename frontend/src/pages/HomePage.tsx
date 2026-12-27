@@ -97,6 +97,7 @@ export function HomePage() {
           <Cards
             entries={[
               { path: '/admin/users', title: t('home.usersTitle'), icon: 'users', text: t('home.usersText') },
+              { path: '/admin/groups', title: t('groups.title'), icon: 'users', text: t('home.groupsText') },
               {
                 path: '/admin/connections',
                 title: t('home.connectionsTitle'),
@@ -108,6 +109,12 @@ export function HomePage() {
                 title: t('home.permissionsTitle'),
                 icon: 'shield',
                 text: t('home.permissionsText'),
+              },
+              {
+                path: '/admin/customization',
+                title: t('customization.title'),
+                icon: 'edit',
+                text: t('home.customizationText'),
               },
               { path: '/admin/audit', title: t('audit.title'), icon: 'list', text: t('home.auditText') },
               { path: '/admin/appearance', title: t('appearance.title'), icon: 'view', text: t('home.appearanceText') },

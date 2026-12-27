@@ -169,6 +169,9 @@ class ReferenceService {
                 errors.add(new FieldError("fixed", FieldError.INVALID_VALUE));
             } else if (value.value() != null) {
                 sql.append(" AND " + dialect.quote(column.name()) + " = ").value(value.value());
+            } else {
+                // 変えられない列が NULL なら、どの行を選んでも合わない
+                sql.append(" AND 1 = 0");
             }
         });
         if (!errors.isEmpty()) {

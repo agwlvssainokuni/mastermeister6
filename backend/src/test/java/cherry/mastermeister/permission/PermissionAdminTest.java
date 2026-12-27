@@ -77,6 +77,7 @@ class PermissionAdminTest extends ApiTest {
     void 設定した値と_実効の値と_元が分かる() {
         change("GROUP", groupId, "PRIMARY", "READ", Map.of("schema", "sales"));
         change("USER", userId, "PRIMARY", "NONE", Map.of("schema", "sales", "table", "customers", "column", "phone"));
+        change("GROUP", groupId, "CREATE", "ALLOW", Map.of("schema", "sales"));
 
         MvcTestResult result = tree("USER", userId);
 
@@ -84,6 +85,9 @@ class PermissionAdminTest extends ApiTest {
         assertThat(value(result, customers + ".primary")).isEqualTo(java.util.Collections.singletonList(null));
         assertThat(value(result, customers + ".effective"))
                 .isEqualTo(List.of(Map.of("value", "READ", "scope", "sales", "level", "SCHEMA", "group", "営業")));
+        assertThat(value(result, customers + ".effectiveCreate"))
+                .isEqualTo(List.of(Map.of("value", "ALLOW", "scope", "sales", "level", "SCHEMA", "group", "営業")));
+        assertThat(value(result, customers + ".effectiveDelete.value")).isEqualTo(List.of("DENY"));
         assertThat(value(result, customers + ".columns[?(@.name == 'phone')].primary"))
                 .isEqualTo(List.of("NONE"));
         assertThat(value(result, customers + ".columns[?(@.name == 'phone')].effective.level"))

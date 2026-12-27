@@ -179,6 +179,25 @@ public interface Dialect {
         };
     }
 
+    /**
+     * 計算で決まる列を、{@code DatabaseMetaData} に頼らずに調べる。
+     *
+     * @return テーブルと列の名前の組。{@code DatabaseMetaData} が正しければ空
+     */
+    default Optional<Set<List<String>>> generatedColumns(Connection connection, String schema) throws SQLException {
+        return Optional.empty();
+    }
+
+    /** 参照先が無いことと、参照されていることが、同じ番号になる DB で、制約を持つテーブルの名前。分からなければ空 */
+    default Optional<String> violatedTable(SQLException e) {
+        return Optional.empty();
+    }
+
+    /** 文字をつなぐ式 */
+    default String concat(String left, String right) {
+        return "(" + left + " || " + right + ")";
+    }
+
     /** {@code DatabaseMetaData} の型から分類を決める。 */
     default ValueType classify(int jdbcType, String typeName, int size) {
         // H2 は UUID を BINARY として返すため、名前を先に見る

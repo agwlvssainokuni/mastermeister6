@@ -464,7 +464,7 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
           current={pickingValues}
           fixed={Object.fromEntries(
             pickingColumn.reference.columns
-              .filter((name) => !settable(name) && pickingValues[name] != null)
+              .filter((name) => !settable(name) && pickingValues[name] !== undefined)
               .map((name) => [name, pickingValues[name] ?? null]),
           )}
           text={picking.text}

@@ -16,6 +16,7 @@
 import { useTranslation } from 'react-i18next'
 import type { ColumnDefinition } from '../../../api/types'
 import { labelText } from '../../../components/labels'
+import { optionOf } from '../../../components/options'
 import { formatValue } from '../../../components/value'
 
 export interface ValueTextProps {
@@ -39,7 +40,7 @@ export function ValueText({ column, value, timeZone, truncated }: ValueTextProps
   if (value === null) return note('NULL')
   if (column.valueType === 'BINARY') return note(t('records.binary'))
   if (value === '') return note(t('records.emptyString'))
-  const option = column.options.find((entry) => entry.value === value)
+  const option = optionOf(column, value)
   return (
     <>
       {labelText(option?.label, i18n.language) ?? formatValue(value, column.valueType, timeZone)}

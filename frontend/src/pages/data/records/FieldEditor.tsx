@@ -20,6 +20,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDefinition } from '../../../api/types'
 import { labelText } from '../../../components/labels'
+import { optionOf } from '../../../components/options'
 import { fromInput, inputTypeOf, toInput } from '../../../components/input'
 
 export interface FieldEditorProps {
@@ -71,7 +72,9 @@ function ChoiceEditor({ column, value, label, inline, onCommit, onCancel }: Fiel
           { value: 'true', label: 'true' },
           { value: 'false', label: 'false' },
         ]
-  const known = value === null || value === undefined || options.some((option) => option.value === value)
+  // 選択肢と書き方だけが違う値（1.0 と 1 など）は、その選択肢を選んだ形で出す
+  const chosen = value == null ? value : (optionOf(column, value)?.value ?? value)
+  const known = chosen == null || options.some((option) => option.value === chosen)
   return (
     <div
       ref={box}
@@ -82,7 +85,7 @@ function ChoiceEditor({ column, value, label, inline, onCommit, onCancel }: Fiel
     >
       <Select
         aria-label={label}
-        value={value ?? NULL_CHOICE}
+        value={chosen ?? NULL_CHOICE}
         options={[
           ...(column.nullable || value === null || value === undefined
             ? [
@@ -93,7 +96,7 @@ function ChoiceEditor({ column, value, label, inline, onCommit, onCancel }: Fiel
               ]
             : []),
           // 選択肢に無い値が入っている行でも、今の値を見失わないようにする
-          ...(known ? [] : [{ value, label: value }]),
+          ...(known ? [] : [{ value: chosen, label: chosen }]),
           ...options,
         ]}
         onChange={(next) => {

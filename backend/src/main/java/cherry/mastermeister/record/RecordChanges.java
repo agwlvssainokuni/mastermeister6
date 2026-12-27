@@ -97,7 +97,7 @@ final class RecordChanges {
     static Checked check(RecordTable table, List<Change> changes) {
         RecordChanges checker = new RecordChanges(table);
         List<Prepared> result = new ArrayList<>();
-        Set<Map<String, Object>> keys = new HashSet<>();
+        Set<List<Object>> keys = new HashSet<>();
         for (int i = 0; i < changes.size(); i++) {
             Change change = changes.get(i);
             if (change == null || change.operation() == null) {
@@ -105,7 +105,7 @@ final class RecordChanges {
                 continue;
             }
             Prepared prepared = checker.prepare(i, change);
-            if (prepared.key() != null && !keys.add(prepared.key().values())) {
+            if (prepared.key() != null && !keys.add(prepared.key().identity(table))) {
                 checker.error(i, null, FieldError.DUPLICATE);
             }
             result.add(prepared);
@@ -169,6 +169,10 @@ final class RecordChanges {
             }
             if (reason != null) {
                 error(index, column.name(), reason);
+            }
+            if (create && parsed.value() == null && column.meta().autoNumber()) {
+                // NULL を渡すと、番号を付けずに断る DB がある。書いていないことにする
+                continue;
             }
             result.put(column.name(), parsed.value());
         }
