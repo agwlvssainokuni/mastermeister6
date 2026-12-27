@@ -79,6 +79,14 @@ public final class ValueReader {
         };
     }
 
+    /** クエリの結果の値を読む。式で書き直せないため、バイナリは NULL かどうかだけを見る。 */
+    public static String readResult(Dialect dialect, ResultSet rs, int index, ValueType type) throws SQLException {
+        if (type == ValueType.BINARY) {
+            return rs.getBytes(index) == null ? null : "";
+        }
+        return read(dialect, rs, index, type);
+    }
+
     private interface Getter<T> {
         T get(ResultSet rs, int index) throws SQLException;
     }

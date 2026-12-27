@@ -105,5 +105,8 @@ mm:
   csv:
     max-export-rows: ${MM_CSV_MAX_EXPORT_ROWS:100000}
     max-import-size: ${MM_CSV_MAX_IMPORT_SIZE:5MB}
+  query:
+    max-rows: ${MM_QUERY_MAX_ROWS:10000}
+    extra-functions: ${MM_QUERY_EXTRA_FUNCTIONS:}
   audit:
     bulk-access-threshold: ${MM_BULK_ACCESS_THRESHOLD:100}

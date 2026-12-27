@@ -15,6 +15,7 @@
  */
 package cherry.mastermeister.connection.dialect;
 
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,6 +24,12 @@ public class MariaDbDialect extends MySqlDialect {
     @Override
     public String jdbcUrl(String host, int port, String database) {
         return "jdbc:mariadb://" + host + ":" + port + "/" + database;
+    }
+
+    /** 先頭に付いている、接続の番号を除く。 */
+    @Override
+    public String errorMessage(SQLException e) {
+        return String.valueOf(e.getMessage()).replaceFirst("^\\(conn=[0-9]+\\) ", "");
     }
 
     /** MariaDB のドライバーは、負の数を受け付けず、行の数で指定する。 */

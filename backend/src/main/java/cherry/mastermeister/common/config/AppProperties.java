@@ -18,8 +18,11 @@ package cherry.mastermeister.common.config;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Locale;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;
 
@@ -38,6 +41,7 @@ public record AppProperties(
         Target target,
         Records records,
         Csv csv,
+        Query query,
         Audit audit) {
 
     public AppProperties {
@@ -196,6 +200,24 @@ public record AppProperties(
                             && maxImportSize.toKilobytes() >= 1
                             && maxImportSize.compareTo(DataSize.ofMegabytes(100)) <= 0,
                     "MM_CSV_MAX_IMPORT_SIZE は 1KB〜100MB にしてください");
+        }
+    }
+
+    /**
+     * クエリ（QRY-002・QRY-005）。
+     *
+     * @param extraFunctions 使ってよい関数に足す名前。小文字にそろえる
+     */
+    public record Query(int maxRows, Set<String> extraFunctions) {
+
+        public Query {
+            require(maxRows >= 50 && maxRows <= 1_000_000, "MM_QUERY_MAX_ROWS は 50〜1000000 にしてください");
+            extraFunctions = extraFunctions == null
+                    ? Set.of()
+                    : extraFunctions.stream()
+                            .map(name -> name.strip().toLowerCase(Locale.ROOT))
+                            .filter(name -> !name.isEmpty())
+                            .collect(Collectors.toUnmodifiableSet());
         }
     }
 

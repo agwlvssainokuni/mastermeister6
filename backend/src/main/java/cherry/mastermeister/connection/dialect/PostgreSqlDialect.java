@@ -22,6 +22,8 @@ import java.sql.Types;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.postgresql.util.PSQLException;
+import org.postgresql.util.ServerErrorMessage;
 
 public class PostgreSqlDialect implements Dialect {
 
@@ -70,6 +72,43 @@ public class PostgreSqlDialect implements Dialect {
     @Override
     public void switchSchema(Connection connection, String schema) throws SQLException {
         connection.setSchema(schema);
+    }
+
+    @Override
+    public String errorMessage(SQLException e) {
+        ServerErrorMessage server = serverError(e);
+        if (server == null || server.getMessage() == null) {
+            return String.valueOf(e.getMessage());
+        }
+        return server.getHint() == null ? server.getMessage() : server.getMessage() + "\n" + server.getHint();
+    }
+
+    @Override
+    public int errorPosition(SQLException e) {
+        ServerErrorMessage server = serverError(e);
+        return server == null ? 0 : server.getPosition();
+    }
+
+    private static ServerErrorMessage serverError(SQLException e) {
+        return e instanceof PSQLException postgres ? postgres.getServerErrorMessage() : null;
+    }
+
+    @Override
+    public SqlSyntax syntax() {
+        return new SqlSyntax(false, false, false, true, false, false, false, true);
+    }
+
+    /** 英字だけを小文字にする。UTF-8 のデータベースでは、ほかの文字は変わらない。 */
+    @Override
+    public String foldName(String name) {
+        StringBuilder result = new StringBuilder(name);
+        for (int i = 0; i < result.length(); i++) {
+            char c = result.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                result.setCharAt(i, (char) (c + ('a' - 'A')));
+            }
+        }
+        return result.toString();
     }
 
     private static final Set<String> TEXT_TYPES = Set.of("varchar", "text", "bpchar", "name", "citext");

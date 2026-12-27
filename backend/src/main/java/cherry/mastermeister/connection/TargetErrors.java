@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record;
+package cherry.mastermeister.connection;
 
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
@@ -24,19 +24,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** 対象DB の失敗を、エラー応答に直す。例外の文言には値が入ることがあるため、ログにも応答にも出さない。 */
-final class TargetErrors {
+public final class TargetErrors {
 
     private static final Logger log = LoggerFactory.getLogger(TargetErrors.class);
 
     /** 時間切れ・排他の待ちの上限・行き詰まり */
-    private static final Set<String> TIMEOUT_STATES = Set.of("57014", "55P03", "40001", "40P01", "HYT00", "HYT01");
+    private static final Set<String> TIMEOUT_STATES =
+            Set.of("57014", "55P03", "40001", "40P01", "HYT00", "HYT01", "70100");
 
-    private static final Set<Integer> TIMEOUT_CODES = Set.of(1205, 1213, 1969, 3024, 50200, 57014);
+    private static final Set<Integer> TIMEOUT_CODES = Set.of(1205, 1213, 1317, 1969, 3024, 50200, 57014);
 
     private TargetErrors() {}
 
     /** @param handwritten 利用者が書いた SQL を含むか。含むなら、書き方の誤りとして返す */
-    static ApiException reading(long connectionId, SQLException e, boolean handwritten) {
+    public static ApiException reading(long connectionId, SQLException e, boolean handwritten) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
         ErrorCode code;
         if (isTimeout(e)) {
@@ -53,7 +54,8 @@ final class TargetErrors {
         return new ApiException(code);
     }
 
-    private static boolean isTimeout(SQLException e) {
+    /** 時間切れか、待ちの上限か */
+    public static boolean isTimeout(SQLException e) {
         return e instanceof SQLTimeoutException
                 || TIMEOUT_STATES.contains(String.valueOf(e.getSQLState()))
                 || TIMEOUT_CODES.contains(e.getErrorCode());

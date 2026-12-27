@@ -17,6 +17,7 @@ package cherry.mastermeister.connection.dialect;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -75,6 +76,22 @@ public class H2Dialect implements Dialect {
     @Override
     public void switchSchema(Connection connection, String schema) throws SQLException {
         connection.setSchema(schema);
+    }
+
+    /** 後ろに付いている、SQL の全文と番号を除く。 */
+    @Override
+    public String errorMessage(SQLException e) {
+        return String.valueOf(e.getMessage()).replaceFirst("(?s);? SQL statement:.*", "");
+    }
+
+    @Override
+    public SqlSyntax syntax() {
+        return new SqlSyntax(false, false, false, true, false, true, false, false);
+    }
+
+    @Override
+    public String foldName(String name) {
+        return name.toUpperCase(Locale.ENGLISH);
     }
 
     @Override

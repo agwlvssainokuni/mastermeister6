@@ -20,9 +20,11 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -77,10 +79,41 @@ public class MySqlDialect implements Dialect {
                 "serverconfigcachefactory");
     }
 
+    /** 引用符や {@code \\} の意味を変えるモードと、それを含むモード */
+    private static final List<String> SYNTAX_MODES =
+            List.of("ANSI_QUOTES", "NO_BACKSLASH_ESCAPES", "ANSI", "DB2", "MAXDB", "MSSQL", "ORACLE", "POSTGRESQL");
+
+    /**
+     * 長すぎる値などを、黙って切り詰めて入れさせない。また、引用符と {@code \\} の意味を、いつも既定のものにする（{@link #syntax()} と
+     * {@link #stringLiteral} が頼っている）。
+     */
     @Override
     public String initialSql() {
-        // 長すぎる値などを、黙って切り詰めて入れさせない
-        return "SET time_zone = '+00:00', sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES')";
+        String modes = "CONCAT(',', @@sql_mode, ',STRICT_ALL_TABLES,')";
+        for (String mode : SYNTAX_MODES) {
+            modes = "REPLACE(" + modes + ", '," + mode + ",', ',')";
+        }
+        return "SET time_zone = '+00:00', sql_mode = TRIM(BOTH ',' FROM " + modes + ")";
+    }
+
+    @Override
+    public SqlSyntax syntax() {
+        return new SqlSyntax(true, true, true, false, true, false, true, false);
+    }
+
+    /** テーブルの名前の大文字と小文字を区別するかは、サーバーの設定で変わる。ここでは変えない。 */
+    @Override
+    public String foldName(String name) {
+        return name;
+    }
+
+    /** MariaDB のドライバーの {@code setReadOnly} は、サーバーに伝わらないことがある。 */
+    @Override
+    public void beginReadOnly(Connection connection) throws SQLException {
+        connection.setAutoCommit(false);
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("START TRANSACTION READ ONLY");
+        }
     }
 
     @Override

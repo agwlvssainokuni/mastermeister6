@@ -63,6 +63,50 @@ public class TargetDatabases {
         }
     }
 
+    /** トランザクションの始め方 */
+    @FunctionalInterface
+    public interface Begin {
+        void run(Connection connection) throws SQLException;
+    }
+
+    /**
+     * トランザクションの中で処理し、最後は必ず取り消す。確定するときは、work の中で確定しておく。
+     *
+     * @param begin 自動の確定を止めるところまでを行う
+     */
+    public <T> T runInTransaction(TargetConnection connection, Begin begin, Work<T> work) throws SQLException {
+        return run(connection, borrowed -> {
+            Exception failure = null;
+            try {
+                begin.run(borrowed);
+                return work.run(borrowed);
+            } catch (SQLException | RuntimeException e) {
+                failure = e;
+                throw e;
+            } finally {
+                finish(connection.getId(), borrowed, failure);
+            }
+        });
+    }
+
+    /** 後始末の失敗で、元の失敗を隠さない。後始末のできなかった接続は、プールに戻さずに捨てる。 */
+    private void finish(Long id, Connection connection, Exception failure) throws SQLException {
+        try {
+            connection.rollback();
+            connection.setAutoCommit(true);
+            connection.setReadOnly(false);
+        } catch (SQLException e) {
+            HikariDataSource pool = pools.get(id);
+            if (pool != null) {
+                pool.evictConnection(connection);
+            }
+            if (failure == null) {
+                throw e;
+            }
+            failure.addSuppressed(e);
+        }
+    }
+
     private Connection borrow(TargetConnection connection) throws SQLException {
         try {
             return pools.computeIfAbsent(connection.getId(), id -> open(id)).getConnection();

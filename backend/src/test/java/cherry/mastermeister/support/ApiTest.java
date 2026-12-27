@@ -80,6 +80,8 @@ public abstract class ApiTest {
     /** 消す順（参照する側が先） */
     private static final List<String> TABLES = List.of(
             "audit_events",
+            "query_executions",
+            "saved_queries",
             "permissions",
             "table_customizations",
             "user_group_members",

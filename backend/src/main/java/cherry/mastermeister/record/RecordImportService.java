@@ -15,6 +15,7 @@
  */
 package cherry.mastermeister.record;
 
+import cherry.mastermeister.audit.BulkReads;
 import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.csv.CsvReader;
 import cherry.mastermeister.common.csv.CsvReader.MalformedCsvException;
@@ -23,6 +24,7 @@ import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
 import cherry.mastermeister.common.error.FieldError;
 import cherry.mastermeister.connection.TargetDatabases;
+import cherry.mastermeister.connection.TargetErrors;
 import cherry.mastermeister.record.CsvChanges.Planned;
 import cherry.mastermeister.record.CsvChanges.Problem;
 import cherry.mastermeister.record.RecordTables.Target;

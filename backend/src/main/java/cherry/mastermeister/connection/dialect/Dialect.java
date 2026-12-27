@@ -88,7 +88,9 @@ public interface Dialect {
     default void bind(PreparedStatement statement, int index, Object value) throws SQLException {
         switch (value) {
             case String text -> statement.setString(index, text);
-            // PostgreSQL では、numeric で渡すと整数の列の索引が使われない
+            // PostgreSQL では、numeric で渡すと整数の列の索引が使われず、日付に足す数は int でなければならない
+            case BigInteger integer
+            when integer.bitLength() < Integer.SIZE -> statement.setInt(index, integer.intValue());
             case BigInteger integer
             when integer.bitLength() < Long.SIZE -> statement.setLong(index, integer.longValue());
             case BigInteger integer -> statement.setBigDecimal(index, new BigDecimal(integer));
@@ -97,6 +99,18 @@ public interface Dialect {
             // 日付と時刻・UUID
             default -> statement.setObject(index, value);
         }
+    }
+
+    /** 利用者が書いた SQL を切り分けるための、字句の決まり */
+    SqlSyntax syntax();
+
+    /** 引用符で囲まない名前を、対象DB が探すときの名前に直す。 */
+    String foldName(String name);
+
+    /** 書き込みのできないトランザクションを始める。終わりは、呼び出し元が必ず取り消す。 */
+    default void beginReadOnly(Connection connection) throws SQLException {
+        connection.setReadOnly(true);
+        connection.setAutoCommit(false);
     }
 
     /** 文字の値を SQL に直接書くときの形。利用者が書いた条件（REC-013）だけで使う。 */
@@ -117,6 +131,16 @@ public interface Dialect {
     /** 行を少しずつ受け取るための、{@code setFetchSize} の値。全部をメモリに載せないようにする。 */
     default int streamingFetchSize() {
         return 500;
+    }
+
+    /** 対象DB の誤りの文言。ドライバーが付け足した部分は除く。自分が書いた SQL の誤りを見せるとき（QRY-012）だけに使う。 */
+    default String errorMessage(SQLException e) {
+        return String.valueOf(e.getMessage());
+    }
+
+    /** 誤りのあった、SQL の中の位置（1 から）。分からなければ 0 */
+    default int errorPosition(SQLException e) {
+        return 0;
     }
 
     /** 書き込みを断られた理由。値や構造のせいでなければ空。 */

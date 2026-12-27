@@ -13,17 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record;
+package cherry.mastermeister.audit;
 
-import cherry.mastermeister.audit.AuditEntry;
-import cherry.mastermeister.audit.AuditService;
-import cherry.mastermeister.audit.AuditType;
 import cherry.mastermeister.common.config.AppProperties;
 import org.springframework.stereotype.Component;
 
 /** 1回の応答で多くの行を返したことを、監査に残す（COM-032）。 */
 @Component
-class BulkReads {
+public class BulkReads {
 
     private final AuditService audit;
     private final int threshold;
@@ -33,7 +30,7 @@ class BulkReads {
         this.threshold = properties.audit().bulkAccessThreshold();
     }
 
-    void check(long userId, long connectionId, String target, int rows) {
+    public void check(long userId, long connectionId, String target, int rows) {
         if (rows >= threshold) {
             audit.success(AuditEntry.of(AuditType.BULK_DATA_READ, userId)
                     .connection(connectionId)

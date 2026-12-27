@@ -22,6 +22,7 @@ import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
 import cherry.mastermeister.connection.TargetDatabases;
+import cherry.mastermeister.connection.TargetErrors;
 import cherry.mastermeister.connection.dialect.Dialect;
 import cherry.mastermeister.connection.dialect.WriteFailure;
 import cherry.mastermeister.connection.schema.ColumnMeta;
@@ -129,21 +130,16 @@ class RecordApplyService {
 
     private void write(long connectionId, Target target, List<Prepared> changes) {
         try {
-            databases.run(target.connection(), connection -> {
-                connection.setAutoCommit(false);
-                try {
-                    check(connection, target, changes);
-                    changes.stream()
-                            .sorted(Comparator.comparing(Prepared::operation))
-                            .forEachOrdered(change -> writeOne(connectionId, connection, target, change));
-                    commit(connectionId, connection, target);
-                    return null;
-                } finally {
-                    // 確定した後の取り消しは、何もしない
-                    connection.rollback();
-                    connection.setAutoCommit(true);
-                }
-            });
+            databases.runInTransaction(
+                    target.connection(), connection -> connection.setAutoCommit(false), connection -> {
+                        check(connection, target, changes);
+                        changes.stream()
+                                .sorted(Comparator.comparing(Prepared::operation))
+                                .forEachOrdered(change -> writeOne(connectionId, connection, target, change));
+                        // 確定した後の取り消しは、何もしない
+                        commit(connectionId, connection, target);
+                        return null;
+                    });
         } catch (SQLException e) {
             throw TargetErrors.reading(connectionId, e, false);
         }

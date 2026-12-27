@@ -24,6 +24,7 @@ import cherry.mastermeister.common.csv.Spool;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
 import cherry.mastermeister.connection.TargetDatabases;
+import cherry.mastermeister.connection.TargetErrors;
 import cherry.mastermeister.connection.ValueType;
 import cherry.mastermeister.connection.dialect.Dialect;
 import cherry.mastermeister.connection.value.ValueReader;
@@ -96,28 +97,28 @@ class RecordExportService {
         Sql from = new Sql().append(" FROM " + target.sqlName()).append(query.whereClause(dialect, target.table()));
         String order = query.orderByClause(dialect, target.table());
         try {
-            return databases.run(target.connection(), connection -> {
-                // 数えたときと読むときで、行がずれないようにする。少しずつ受け取るためにも、トランザクションが要る
-                connection.setAutoCommit(false);
-                connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+            return databases.runInTransaction(target.connection(), RecordExportService::begin, connection -> {
+                long count = count(connection, dialect, from);
+                int max = properties.csv().maxExportRows();
+                if (count > max) {
+                    throw tooMany("TOO_MANY_ROWS", count, max);
+                }
                 try {
-                    long count = count(connection, dialect, from);
-                    int max = properties.csv().maxExportRows();
-                    if (count > max) {
-                        throw tooMany("TOO_MANY_ROWS", count, max);
-                    }
                     write(connection, target, from, order, guard, spool);
-                    return count;
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
-                } finally {
-                    connection.rollback();
-                    connection.setAutoCommit(true);
                 }
+                return count;
             });
         } catch (SQLException e) {
             throw TargetErrors.reading(connectionId, e, query.handwritten());
         }
+    }
+
+    /** 数えたときと読むときで、行がずれないようにする。少しずつ受け取るためにも、トランザクションが要る。 */
+    private static void begin(Connection connection) throws SQLException {
+        connection.setAutoCommit(false);
+        connection.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
     }
 
     static ApiException tooMany(String reason, long count, int max) {

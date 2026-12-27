@@ -56,6 +56,8 @@ dependencies {
     // 内部DB は H2 と PostgreSQL、対象DB は4種類（各社の公式のドライバー）
     runtimeOnly("com.h2database:h2")
     runtimeOnly("org.postgresql:postgresql")
+    // 誤りの文言と位置を、例外から取り出すため
+    compileOnly("org.postgresql:postgresql")
     runtimeOnly("com.mysql:mysql-connector-j")
     runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
