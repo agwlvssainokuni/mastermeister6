@@ -1,0 +1,201 @@
+/*
+ * Copyright 2026 agwlvssainokuni
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+plugins {
+    java
+    war
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spotless)
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+}
+
+dependencyLocking {
+    lockAllConfigurations()
+}
+
+dependencies {
+    implementation(platform(SpringBootPlugin.BOM_COORDINATES))
+    providedRuntime(platform(SpringBootPlugin.BOM_COORDINATES))
+    testImplementation(platform(SpringBootPlugin.BOM_COORDINATES))
+
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-cache")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
+    implementation("com.github.ben-manes.caffeine:caffeine")
+    implementation(libs.jsqlparser)
+    implementation(libs.logstash.logback.encoder)
+
+    // 内部DB は H2 と PostgreSQL、対象DB は4種類（各社の公式のドライバー）
+    runtimeOnly("com.h2database:h2")
+    runtimeOnly("org.postgresql:postgresql")
+    runtimeOnly("com.mysql:mysql-connector-j")
+    runtimeOnly("org.mariadb.jdbc:mariadb-java-client")
+    runtimeOnly("org.flywaydb:flyway-database-postgresql")
+
+    // spring-boot-starter-tomcat を providedRuntime にすると spring-web まで外れるため、-runtime の方を使う
+    providedRuntime("org.springframework.boot:spring-boot-starter-tomcat-runtime")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-mysql")
+    testImplementation("org.testcontainers:testcontainers-mariadb")
+    testImplementation("com.h2database:h2")
+    testImplementation(libs.jqwik)
+    testImplementation(libs.archunit)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all,-processing,-serial,-classfile", "-Werror"))
+}
+
+// ---- 画面のビルド（npm） ----
+
+val uiKitDir = rootProject.file("vendor/make-you-chic-ui")
+val frontendDir = rootProject.file("frontend")
+
+val uiKitInstall = tasks.register<Exec>("uiKitInstall") {
+    group = "frontend"
+    description = "make-you-chic-ui の依存を lockfile どおりに入れる"
+    workingDir = uiKitDir
+    commandLine("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+    inputs.file(uiKitDir.resolve("package-lock.json"))
+    outputs.dir(uiKitDir.resolve("node_modules"))
+}
+
+val uiKitBuild = tasks.register<Exec>("uiKitBuild") {
+    group = "frontend"
+    description = "make-you-chic-ui をビルドする"
+    dependsOn(uiKitInstall)
+    workingDir = uiKitDir
+    commandLine("npm", "run", "build")
+    inputs.dir(uiKitDir.resolve("packages/make-you-chic-ui/src"))
+    inputs.file(uiKitDir.resolve("packages/make-you-chic-ui/package.json"))
+    outputs.dir(uiKitDir.resolve("packages/make-you-chic-ui/dist"))
+}
+
+val frontendInstall = tasks.register<Exec>("frontendInstall") {
+    group = "frontend"
+    description = "画面の依存を lockfile どおりに入れる"
+    dependsOn(uiKitBuild)
+    workingDir = frontendDir
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    inputs.file(frontendDir.resolve("package-lock.json"))
+    outputs.dir(frontendDir.resolve("node_modules"))
+}
+
+fun frontendTask(name: String, script: String, text: String) = tasks.register<Exec>(name) {
+    group = "frontend"
+    description = text
+    dependsOn(frontendInstall)
+    workingDir = frontendDir
+    commandLine("npm", "run", script)
+}
+
+frontendTask("frontendFormatCheck", "format:check", "画面の書式を確かめる（Prettier）")
+frontendTask("frontendLint", "lint", "画面の静的検査（oxlint・ESLint・Stylelint）")
+frontendTask("frontendTest", "test", "画面の単体テスト（Vitest）")
+val frontendBuild = frontendTask("frontendBuild", "build", "画面をビルドする（型の検査と Vite）")
+frontendBuild {
+    inputs.dir(frontendDir.resolve("src"))
+    inputs.dir(frontendDir.resolve("public"))
+    inputs.files(listOf("index.html", "package.json", "package-lock.json", "vite.config.ts", "tsconfig.json").map(frontendDir::resolve))
+    inputs.dir(uiKitDir.resolve("packages/make-you-chic-ui/dist"))
+    outputs.dir(frontendDir.resolve("dist"))
+}
+
+// ---- 成果物（PLT-003）。実行可能 WAR だけを作る ----
+
+tasks.war {
+    enabled = false
+}
+
+tasks.bootWar {
+    dependsOn(frontendBuild)
+    archiveBaseName.set("mastermeister")
+    archiveClassifier.set("")
+    into("WEB-INF/classes/static") {
+        from(frontendDir.resolve("dist"))
+    }
+}
+
+springBoot {
+    buildInfo()
+}
+
+// ---- テスト（PLT-041） ----
+
+// コンテナを使うテストには @Tag("container") を付け、integrationTest だけで流す
+val colimaSocket = file("${System.getProperty("user.home")}/.colima/default/docker.sock")
+
+fun Test.common() {
+    // jqwik の作業のファイルをソースの場所に残さない
+    systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
+    systemProperty("user.timezone", "Asia/Tokyo")
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+tasks.test {
+    useJUnitPlatform { excludeTags("container") }
+    common()
+}
+
+val integrationTest = tasks.register<Test>("integrationTest") {
+    group = "verification"
+    description = "コンテナの実際の DB を使うテスト"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("container") }
+    common()
+    if (System.getenv("DOCKER_HOST").isNullOrEmpty() && colimaSocket.exists()) {
+        environment("DOCKER_HOST", "unix://${colimaSocket.absolutePath}")
+        environment("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "/var/run/docker.sock")
+    }
+    shouldRunAfter(tasks.test)
+}
+
+// ---- 書式とライセンスヘッダー ----
+
+spotless {
+    java {
+        target("src/**/*.java")
+        palantirJavaFormat(libs.versions.palantir.java.format.get())
+        licenseHeaderFile(rootProject.file("config/license-header-java.txt"))
+        removeUnusedImports()
+    }
+    kotlinGradle {
+        target("*.gradle.kts", "../*.gradle.kts")
+        licenseHeaderFile(rootProject.file("config/license-header-java.txt"), "(plugins|import|pluginManagement)")
+    }
+}

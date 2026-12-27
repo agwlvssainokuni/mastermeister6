@@ -79,7 +79,9 @@ common ← connection（接続・取込・方言） ← permission（グルー�
 | `MM_QUERY_MAX_ROWS` | `10000` | クエリの結果で見られる行数 |
 | `MM_QUERY_EXTRA_FUNCTIONS` | 空 | クエリで追加で使える関数の名前（コンマ区切り） |
 | `MM_OTLP_ENDPOINT` | 空 | OpenTelemetry の送り先。空なら送らない |
-| `MM_TRUST_FORWARDED_HEADERS` | `false` | 中継のサーバーが付ける転送元のヘッダーを信じるか |
+| `MM_AUTH_REQUESTS_PER_MINUTE` | `20` | ログインなしで使える API の、接続元ごとの1分の回数 |
+| `MM_FORWARD_HEADERS_STRATEGY` | `none` | 中継のサーバーが付ける転送元のヘッダーを使うか。使うなら `native` |
+| `MM_LOG_FORMAT` | `json` | ログの形。`text` にすると手元で読みやすい形になる |
 
 ## 3. 内部DB
 
