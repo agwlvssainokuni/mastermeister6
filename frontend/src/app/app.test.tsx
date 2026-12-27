@@ -38,6 +38,7 @@ const column = (name: string, changes: Partial<ColumnDefinition> = {}): ColumnDe
   validations: [],
   updateRestriction: null,
   insertRestriction: null,
+  reference: null,
   ...changes,
 })
 const DEFINITION: TableDefinition = {
@@ -381,4 +382,75 @@ it('条件の誤りは、どの条件かを示し、入力欄は残す（REC-011
   expect(screen.getByLabelText<HTMLInputElement>('手入力の条件').value).toBe('salary > 1')
   await user.click(screen.getByRole('button', { name: '「手入力の条件」の条件を外す' }))
   expect(await screen.findByRole('table', { name: 'orders の行' })).toBeInstanceOf(HTMLElement)
+}, 60_000)
+
+it('参照先から検索して選ぶと、いっしょに入る列にも値が入る。変えられない列は、今の値で絞る（REC-030・REC-031）', async () => {
+  const user = userEvent.setup()
+  const reference = { columns: ['region', 'customer'], schema: 'sales', table: 'customers', label: null, remarks: null }
+  const definition: TableDefinition = {
+    ...DEFINITION,
+    columns: [
+      DEFINITION.columns[0]!,
+      column('region', { updateRestriction: 'NO_PERMISSION', reference }),
+      column('customer', { reference }),
+    ],
+  }
+  const row = {
+    key: { id: '1' },
+    rowVersion: 'r1',
+    values: { id: '1', region: 'JP', customer: 'C001' },
+    truncated: [],
+  }
+  const sent = await open(
+    URL_ORDERS,
+    signedIn(false, ({ path }) => {
+      if (path.endsWith('/tables/definition')) return { status: 200, body: definition }
+      if (path.endsWith('/records/search')) return { status: 200, body: { ...ROWS, items: [row], total: 1 } }
+      if (path.endsWith('/references/search')) {
+        const shown = { label: null, remarks: null, valueType: 'STRING' }
+        return {
+          status: 200,
+          body: {
+            columns: [
+              { ...shown, name: 'region', sets: 'region' },
+              { ...shown, name: 'code', sets: 'customer' },
+              { ...shown, name: 'name', sets: null },
+            ],
+            rows: [
+              ['JP', 'C001', '山田商店'],
+              ['JP', 'C014', '鈴木工業'],
+            ],
+            page: 1,
+            hasNext: false,
+          },
+        }
+      }
+      return undefined
+    }),
+  )
+  const table = await screen.findByRole('table', { name: 'orders の行' })
+  await user.click(within(table).getByRole('button', { name: /customerを編集/ }))
+  await user.clear(screen.getByRole('textbox', { name: 'customer' }))
+  await user.type(screen.getByRole('textbox', { name: 'customer' }), '鈴木')
+  await user.click(screen.getByRole('button', { name: 'customerを選ぶ' }))
+
+  const dialog = await screen.findByRole('dialog')
+  // 打っていた文字を、検索に引き継ぐ
+  expect(within(dialog).getByLabelText<HTMLInputElement>('検索').value).toBe('鈴木')
+  await user.click(await within(dialog).findByRole('button', { name: 'C014 を選ぶ' }))
+  expect(sent.find((request) => request.path.endsWith('/references/search'))?.body).toEqual({
+    schema: 'sales',
+    table: 'orders',
+    column: 'customer',
+    fixed: { region: 'JP' },
+    text: '鈴木',
+    page: 1,
+  })
+  expect(within(table).getByText('鈴木工業')).toBeInstanceOf(HTMLElement)
+
+  await user.click(screen.getByRole('button', { name: '反映する' }))
+  await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: '反映する' }))
+  expect((applied(sent)[0] as { changes: unknown[] }).changes).toEqual([
+    { operation: 'UPDATE', key: { id: '1' }, rowVersion: 'r1', values: { customer: 'C014' } },
+  ])
 }, 60_000)

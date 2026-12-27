@@ -18,8 +18,14 @@ import { NETWORK, type ApiError } from '../api/problem'
 
 /** エラーの文言。応答が届いていれば、サーバーが今の言語で返したものを使う。 */
 export function problemText(error: ApiError, t: TFunction): { title: string; detail: string } {
-  const { code, title, detail } = error.problem
-  return code === NETWORK ? { title: t('common.networkTitle'), detail: t('common.networkDetail') } : { title, detail }
+  const { code, title, detail, count, max } = error.problem
+  if (code === NETWORK) return { title: t('common.networkTitle'), detail: t('common.networkDetail') }
+  return count === undefined || max === undefined
+    ? { title, detail }
+    : {
+        title,
+        detail: `${detail} ${t('common.overLimit', { count: count.toLocaleString(), max: max.toLocaleString() })}`,
+      }
 }
 
 const REASONS = new Set([
@@ -47,6 +53,7 @@ const REASONS = new Set([
   'DENIED_BY_DATABASE',
   'ROW_NOT_FOUND',
   'ROW_CHANGED',
+  'CANNOT_CREATE',
 ] as const)
 type Reason = typeof REASONS extends Set<infer R> ? R : never
 

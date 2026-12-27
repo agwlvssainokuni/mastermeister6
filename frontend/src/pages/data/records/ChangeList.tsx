@@ -24,11 +24,12 @@ export interface ChangeListProps {
   definition: TableDefinition
   edits: Edits
   onRevert: (id: string) => void
+  onDetail: (id: string) => void
   onClose: () => void
 }
 
 /** 未反映の変更の一覧（REC-020）。見えていないページの分も含めて、すべてを確かめられる。 */
-export function ChangeList({ definition, edits, onRevert, onClose }: ChangeListProps) {
+export function ChangeList({ definition, edits, onRevert, onDetail, onClose }: ChangeListProps) {
   const { t } = useTranslation()
   const { timeZone, nameOf, problemOf, keyText } = useRecordTexts(definition)
   const entries = [
@@ -88,9 +89,14 @@ export function ChangeList({ definition, edits, onRevert, onClose }: ChangeListP
                   })}
                 </td>
                 <td>
-                  <Button size="sm" variant="ghost" onClick={() => onRevert(id)}>
-                    {t('records.revert')}
-                  </Button>
+                  <div className="list-table-actions">
+                    <Button size="sm" variant="ghost" onClick={() => onDetail(id)}>
+                      {t('records.detail')}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onRevert(id)}>
+                      {t('records.revert')}
+                    </Button>
+                  </div>
                 </td>
               </tr>
             ))}

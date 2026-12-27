@@ -17,6 +17,7 @@
 export const ja = {
   app: { name: 'MasterMeister' },
   common: {
+    overLimit: '（{{count}} 件。上限は {{max}} 件）',
     loading: '読み込んでいます',
     retry: 'もう一度',
     close: '閉じる',
@@ -35,6 +36,7 @@ export const ja = {
     reload: '読み込み直す',
   },
   field: {
+    CANNOT_CREATE: '今のデータに無い行で、追加もできません。',
     REFERENCE_NOT_FOUND: '参照先に無い値です。',
     REFERENCED: 'ほかの行から参照されているため、消せません。',
     VALUE_REJECTED: 'データベースの決まりに合わない値です。',
@@ -184,6 +186,33 @@ export const ja = {
     reloadDefinition: '読み直す',
     cannotCreate: '行は追加できません（{{reason}}）。',
     cannotDelete: '行は削除できません（{{reason}}）。',
+    pick: '選ぶ',
+    pickTitle: '{{name}}を選ぶ',
+    pickFrom: '参照先: {{name}}',
+    pickSearch: '検索',
+    pickList: '参照先の行',
+    pickRow: '{{value}} を選ぶ',
+    pickNone: '当たる行はありません。',
+    addedShown:
+      '追加する行は、先頭の {{n}} 行だけを表に出しています（全部で {{total}} 行）。残りは「一覧を見る」で確かめられます。',
+    export: 'CSV 出力',
+    exportTitle: 'CSV に出力',
+    exportText: '今の絞り込みと並びで、{{n}} 件を出力します。',
+    exportPending: '未反映の変更は入りません。',
+    guardFormulas: "数式として動く文字の先頭に「'」を付ける",
+    guardFormulasHelp:
+      '「=」などで始まる値を、表計算ソフトに数式として動かせないようにします。付けた CSV は取込には使えません。',
+    exportSave: '出力する',
+    import: 'CSV 取込',
+    importTitle: 'CSV から取り込む',
+    importIntro:
+      '主キーで今の行と照らし、違うところを未反映の変更として読み込みます。この時点では、データベースに書き込みません。',
+    importHelp: '1行目は列の名前です。「CSV 出力」で作った CSV を直して使えます。無い列は変えません。行は消せません。',
+    importPending: '未反映の変更があります。反映するか、すべて捨ててから取り込んでください。',
+    importSame: '変わるところはありません（同じ行 {{n}}）。',
+    importRead: '読み込む',
+    imported:
+      '追加 {{added}}・変更 {{changed}} を読み込みました（同じ行 {{unchanged}}）。確かめてから反映してください。',
     restrictions: {
       VIEW: 'ビューのため',
       NO_PRIMARY_KEY: '主キーが無いため',

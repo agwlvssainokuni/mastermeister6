@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { call } from '../../../api/client'
 import { toApiError, type ApiError } from '../../../api/problem'
-import type { Row, RowPage, TableDefinition } from '../../../api/types'
+import type { CsvImported, Row, RowPage, RowValues, TableDefinition } from '../../../api/types'
 import { useApi } from '../../../api/useApi'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import type { DataGridSort } from '../../../components/DataGrid'
@@ -33,12 +33,15 @@ import { NotFoundPage } from '../../StatusPages'
 import { structurePath } from '../TablesPage'
 import { ChangeList } from './ChangeList'
 import { ConflictDialog } from './ConflictDialog'
-import { countOf, NO_EDITS, reduceEdits, rowId, toChanges } from './edits'
+import { CsvExport } from './CsvExport'
+import { CsvImport } from './CsvImport'
+import { countOf, isBaseRow, NO_EDITS, reduceEdits, rowId, toChanges, type BaseRow } from './edits'
 import { readFilter, writeFilter, type Filter } from './filter'
 import { FilterPanel } from './FilterPanel'
-import { RecordGrid } from './RecordGrid'
+import { RecordGrid, SHOWN_ADDED } from './RecordGrid'
+import { ReferencePicker } from './ReferencePicker'
 import { RowDetail } from './RowDetail'
-import { useRecordTexts } from './useRecordTable'
+import { currentValues, useRecordTexts } from './useRecordTable'
 
 const SIZES = [20, 50, 100, 200]
 const DEFAULT_SIZE = 50
@@ -96,7 +99,15 @@ function positive(text: string | null, fallback: number): number {
   return Number.isInteger(value) && value >= 1 ? value : fallback
 }
 
-type Dialog = 'apply' | 'discard' | 'list' | { detail: string }
+type Dialog = 'apply' | 'discard' | 'list' | 'export' | 'import' | { detail: string }
+
+/** 参照先から選んでいる途中のセル */
+interface Picking {
+  id: string
+  base: BaseRow | undefined
+  column: string
+  text: string
+}
 
 function Records(props: TableProps & { definition: TableDefinition; onReloadDefinition: () => void }) {
   const { t, i18n } = useTranslation()
@@ -109,6 +120,9 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
   const [applyError, setApplyError] = useState<ApiError>()
   /** 反映を断られた回数。変わるたびに、誤りのセルへ移る */
   const [rejections, setRejections] = useState(0)
+  const [picking, setPicking] = useState<Picking | null>(null)
+  /** 参照先から選んだ値の見出し。選んだ直後に、どれを選んだか分かるようにする */
+  const [labels, setLabels] = useState(new Map<string, string>())
   const newId = useRef(0)
   const count = countOf(edits)
   const { problems } = edits
@@ -118,20 +132,15 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
   const wanted = positive(params.get('size'), DEFAULT_SIZE)
   const size = SIZES.includes(wanted) ? wanted : DEFAULT_SIZE
   const base = `/api/connections/${connectionId}/records`
-  const rows = useApi<RowPage>({
-    method: 'POST',
-    path: `${base}/search`,
-    body: {
-      schema,
-      table,
-      conditions: filter.conditions,
-      where: filter.where,
-      orderBy: filter.orderBy,
-      sort: filter.sort ? [{ column: filter.sort.key, descending: filter.sort.direction === 'desc' }] : [],
-      page,
-      size,
-    },
-  })
+  const query = {
+    schema,
+    table,
+    conditions: filter.conditions,
+    where: filter.where,
+    orderBy: filter.orderBy,
+    sort: filter.sort ? [{ column: filter.sort.key, descending: filter.sort.direction === 'desc' }] : [],
+  }
+  const rows = useApi<RowPage>({ method: 'POST', path: `${base}/search`, body: { ...query, page, size } })
   const items = rows.latest?.items ?? []
   // 絞り込みの誤りは、入力欄のそばに出す。表には前の結果を残さない
   const filterError =
@@ -183,6 +192,44 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
     setDialog(null)
   }
 
+  const imported = (result: CsvImported) => {
+    dispatch({
+      type: 'import',
+      added: result.added.map((values) => ({ id: `new-${++newId.current}`, values })),
+      changed: result.changed.flatMap(({ row, values }) => (isBaseRow(row) ? [{ base: row, values }] : [])),
+    })
+    setApplyError(undefined)
+    toast.show({
+      message: t('records.imported', {
+        added: result.added.length,
+        changed: result.changed.length,
+        unchanged: result.unchanged,
+      }),
+      variant: 'success',
+    })
+    // 変わった行は、見えていないページにあることが多い
+    setDialog('list')
+  }
+
+  const pickedLabel = (column: string, value: string | null | undefined) =>
+    value === null || value === undefined ? undefined : labels.get(JSON.stringify([column, value]))
+  const pickingColumn = definition.columns.find((column) => column.name === picking?.column)
+  const pickingValues: RowValues = picking ? (currentValues(edits, picking.id) ?? picking.base?.values ?? {}) : {}
+  /** その行で、変えてよい列か */
+  const settable = (name: string) => {
+    const column = definition.columns.find((entry) => entry.name === name)
+    return (picking?.base ? column?.updateRestriction : column?.insertRestriction) === null
+  }
+  const picked = (values: RowValues, label: string | undefined) => {
+    if (!picking) return
+    for (const [column, value] of Object.entries(values)) {
+      if (settable(column)) dispatch({ type: 'set', id: picking.id, base: picking.base, column, value })
+    }
+    const value = values[picking.column]
+    if (label && value) setLabels(new Map(labels).set(JSON.stringify([picking.column, value]), label))
+    setPicking(null)
+  }
+
   // 反映できなかったら、最初の誤りのセルへ移る。見えているページに無ければ、変更の一覧で確かめてもらう
   useEffect(() => {
     if (rejections === 0) return
@@ -207,6 +254,10 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
       t('records.cannotDelete', { reason: t(`records.restrictions.${definition.deleteRestriction}`) }),
   ].filter(Boolean)
   const editable = definition.columns.some((column) => column.updateRestriction === null)
+  const importable =
+    !definition.view &&
+    definition.columns.some((column) => column.primaryKey) &&
+    (editable || definition.createRestriction === null)
 
   return (
     <Page
@@ -230,6 +281,19 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
           <Link className="link-button" to={structurePath(connectionId, schema, table)}>
             {t('records.structure')}
           </Link>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={rows.latest === undefined || filterError !== undefined}
+            onClick={() => setDialog('export')}
+          >
+            {t('records.export')}
+          </Button>
+          {importable && (
+            <Button size="sm" variant="secondary" onClick={() => setDialog('import')}>
+              {t('records.import')}
+            </Button>
+          )}
           <Button
             size="sm"
             disabled={definition.createRestriction !== null}
@@ -258,6 +322,9 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
         onApply={applyFilter}
       />
       {notes.length > 0 && <p className="muted">{notes.join(' ')}</p>}
+      {edits.added.length > SHOWN_ADDED && (
+        <p className="muted">{t('records.addedShown', { n: SHOWN_ADDED, total: edits.added.length })}</p>
+      )}
       {outdated && (
         <Alert
           variant="warning"
@@ -287,6 +354,8 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
             onSort={onSort}
             onEdit={dispatch}
             onDetail={(id) => setDialog({ detail: id })}
+            onPick={setPicking}
+            pickedLabel={pickedLabel}
             emptyMessage={
               filter.conditions.length > 0 || filter.where !== '' ? t('records.noMatch') : t('records.empty')
             }
@@ -352,6 +421,7 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
           definition={definition}
           edits={edits}
           onRevert={(id) => dispatch({ type: 'revert', id })}
+          onDetail={(id) => setDialog({ detail: id })}
           onClose={() => setDialog(null)}
         />
       )}
@@ -366,7 +436,44 @@ function Records(props: TableProps & { definition: TableDefinition; onReloadDefi
           deleted={edits.deleted.has(detailId)}
           onSet={(column, value, rowBase) => dispatch({ type: 'set', id: detailId, base: rowBase, column, value })}
           onUnset={(column) => dispatch({ type: 'unset', id: detailId, column })}
+          onPick={(column, text, rowBase) => setPicking({ id: detailId, base: rowBase, column, text })}
+          pickedLabel={pickedLabel}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'export' && rows.latest && (
+        <CsvExport
+          path={`${base}/export`}
+          query={query}
+          table={table}
+          total={rows.latest.total}
+          pending={count > 0}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'import' && (
+        <CsvImport
+          path={`${base}/import`}
+          definition={definition}
+          pending={count > 0}
+          onImported={imported}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {picking && pickingColumn?.reference && (
+        <ReferencePicker
+          connectionId={connectionId}
+          definition={definition}
+          column={pickingColumn}
+          current={pickingValues}
+          fixed={Object.fromEntries(
+            pickingColumn.reference.columns
+              .filter((name) => !settable(name) && pickingValues[name] != null)
+              .map((name) => [name, pickingValues[name] ?? null]),
+          )}
+          text={picking.text}
+          onPick={picked}
+          onClose={() => setPicking(null)}
         />
       )}
       {edits.conflicts.size > 0 && (

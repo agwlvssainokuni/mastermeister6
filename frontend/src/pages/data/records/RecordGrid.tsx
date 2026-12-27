@@ -43,8 +43,14 @@ export interface RecordGridProps {
   onSort: (key: string) => void
   onEdit: (action: EditAction) => void
   onDetail: (id: string) => void
+  onPick: (pick: { id: string; base: BaseRow | undefined; column: string; text: string }) => void
+  /** 参照先から選んだ値の、見出し */
+  pickedLabel: (column: string, value: string | null | undefined) => string | undefined
   emptyMessage: string
 }
+
+/** 表に出す、追加する行の数。CSV から大量に読み込んでも、表が重くならないようにする */
+export const SHOWN_ADDED = 100
 
 /** 行の一覧の表。追加する行を先頭に出し、変えた分を重ねて見せる（REC-020）。 */
 export function RecordGrid(props: RecordGridProps) {
@@ -55,7 +61,9 @@ export function RecordGrid(props: RecordGridProps) {
   const columnOf = (name: string) => definition.columns.find((column) => column.name === name)
 
   const rows: GridRow[] = [
-    ...edits.added.map(({ id, values }) => ({ id, row: undefined, base: undefined, changes: values })),
+    ...edits.added
+      .slice(0, SHOWN_ADDED)
+      .map(({ id, values }) => ({ id, row: undefined, base: undefined, changes: values })),
     ...props.rows.map((row, index): GridRow => {
       if (!isBaseRow(row)) return { id: `#${index}`, row, base: undefined, changes: {} }
       const id = rowId(row.key)
@@ -100,14 +108,22 @@ export function RecordGrid(props: RecordGridProps) {
       sortable: column.valueType !== 'BINARY' && column.valueType !== 'OTHER',
       // どの列も変えられないテーブルでは、1つずつには印を付けない
       lockedReason: lockedReason(column, props.editable, (restriction) => t(`records.restrictions.${restriction}`)),
-      render: (row) => (
-        <ValueText
-          column={column}
-          value={valueOf(row, column.name)}
-          timeZone={timeZone}
-          truncated={row.changes[column.name] === undefined && row.row?.truncated.includes(column.name)}
-        />
-      ),
+      render: (row) => {
+        const value = valueOf(row, column.name)
+        const changed = row.changes[column.name] !== undefined
+        const label = changed ? props.pickedLabel(column.name, value) : undefined
+        return (
+          <>
+            <ValueText
+              column={column}
+              value={value}
+              timeZone={timeZone}
+              truncated={!changed && row.row?.truncated.includes(column.name)}
+            />
+            {label && <span className="muted"> {label}</span>}
+          </>
+        )
+      },
     }
   })
   const editsPossible = props.editable || definition.createRestriction === null || definition.deleteRestriction === null
@@ -144,6 +160,10 @@ export function RecordGrid(props: RecordGridProps) {
                 setEditing(null)
               }}
               onCancel={() => setEditing(null)}
+              onPick={(text) => {
+                setEditing(null)
+                props.onPick({ id: row.id, base: row.base, column: name, text })
+              }}
             />
           )
         )

@@ -48,6 +48,11 @@ export interface Problem {
   traceId?: string
   fieldErrors?: FieldError[]
   errors?: LocatedError[]
+  /** errors が多すぎて途中までのときの、全部の件数 */
+  errorCount?: number
+  /** 上限を超えたときの、件数と上限 */
+  count?: number
+  max?: number
   rowErrors?: RowError[]
   /** 使えない SQL の、どこのことか */
   token?: string

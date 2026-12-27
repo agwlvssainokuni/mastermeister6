@@ -104,3 +104,16 @@ export async function grantAll(request: APIRequestContext, connection: number): 
     expect(response.status()).toBe(204)
   }
 }
+
+/** すべての接続を無効にし、使える接続が無い状態にする。ほかのテストは自分の接続を作るので、困らない */
+export async function deactivateAll(request: APIRequestContext): Promise<void> {
+  const headers = await authorize(request)
+  const connections = (await (await request.get('/api/admin/connections', { headers })).json()) as {
+    id: number
+    active: boolean
+  }[]
+  for (const { id } of connections.filter((connection) => connection.active)) {
+    // oxlint-disable-next-line no-await-in-loop
+    expect((await request.post(`/api/admin/connections/${id}/deactivate`, { headers })).ok()).toBe(true)
+  }
+}

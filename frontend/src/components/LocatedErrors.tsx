@@ -19,11 +19,18 @@ import type { LocatedError } from '../api/problem'
 import { reasonText } from './problemText'
 
 /** 送ったファイルの中の誤りを、行と場所を付けてすべて出す（PRM-031・REC-052）。 */
-export function LocatedErrors({ errors }: { errors: LocatedError[] }) {
+export function LocatedErrors(props: {
+  errors: LocatedError[]
+  /** errors が途中までのときの、全部の件数 */
+  total?: number | undefined
+  /** 理由の文言。決めなければ、理由ごとの決まった文言 */
+  describe?: (error: LocatedError) => string
+}) {
   const { t } = useTranslation()
+  const { errors, total = errors.length } = props
   return (
     <>
-      <Alert variant="danger">{t('yaml.errorTitle', { n: errors.length })}</Alert>
+      <Alert variant="danger">{t('yaml.errorTitle', { n: total })}</Alert>
       <div className="scroll-list">
         <table className="list-table" aria-label={t('yaml.reason')}>
           <thead>
@@ -38,12 +45,13 @@ export function LocatedErrors({ errors }: { errors: LocatedError[] }) {
               <tr key={`${error.line}/${error.location}/${error.reason}`}>
                 <td>{error.line}</td>
                 <td className="mono">{error.location}</td>
-                <td>{reasonText(error.reason, t)}</td>
+                <td>{props.describe?.(error) ?? reasonText(error.reason, t)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {total > errors.length && <p className="muted">{t('connections.more', { n: total - errors.length })}</p>}
     </>
   )
 }

@@ -36,6 +36,9 @@ export interface RowDetailProps {
   deleted: boolean
   onSet: (column: string, value: string | null, base?: BaseRow) => void
   onUnset: (column: string) => void
+  onPick: (column: string, text: string, base?: BaseRow) => void
+  /** 参照先から選んだ値の、見出し */
+  pickedLabel: (column: string, value: string | null | undefined) => string | undefined
   onClose: () => void
 }
 
@@ -108,12 +111,16 @@ function Fields(props: RowDetailProps) {
                   timeZone={timeZone}
                   label={label}
                   onCommit={(next) => props.onSet(column.name, next, row && isBaseRow(row) ? row : undefined)}
+                  onPick={(text) => props.onPick(column.name, text, row && isBaseRow(row) ? row : undefined)}
                 />
               ) : (
                 <div className="records-detail-value">
                   <ValueText column={column} value={value} timeZone={timeZone} />{' '}
                   {restriction !== 'DELETED' && <div className="muted">{t(`records.restrictions.${restriction}`)}</div>}
                 </div>
+              )}
+              {changed && props.pickedLabel(column.name, value) && (
+                <div className="muted">{props.pickedLabel(column.name, value)}</div>
               )}
               {!row && changed && (column.hasDefault || column.autoNumber) && (
                 <button type="button" className="link-button" onClick={() => props.onUnset(column.name)}>

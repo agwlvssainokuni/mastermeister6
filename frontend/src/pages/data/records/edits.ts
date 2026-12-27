@@ -56,6 +56,8 @@ export type EditAction =
   | { type: 'delete'; base: BaseRow }
   | { type: 'revert'; id: string }
   | { type: 'reject'; ids: string[]; errors: RowError[] }
+  /** CSV を調べた結果を、未反映の変更として加える */
+  | { type: 'import'; added: { id: string; values: RowValues }[]; changed: { base: BaseRow; values: RowValues }[] }
   | { type: 'rebase'; id: string }
   /** どうするかを決めずに窓を閉じた。変更は残り、次に反映するときにまた確かめる */
   | { type: 'postpone' }
@@ -120,6 +122,15 @@ export function reduceEdits(edits: Edits, action: EditAction): Edits {
           delete values[action.column]
           return { ...row, values }
         }),
+      }
+    case 'import':
+      return {
+        ...edits,
+        added: [...action.added, ...edits.added],
+        updated: new Map([
+          ...edits.updated,
+          ...action.changed.map((change) => [rowId(change.base.key), change] as const),
+        ]),
       }
     case 'delete': {
       const id = rowId(action.base.key)

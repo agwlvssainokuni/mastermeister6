@@ -19,6 +19,7 @@ import type { ja } from './ja'
 export const en: typeof ja = {
   app: { name: 'MasterMeister' },
   common: {
+    overLimit: '({{count}}; the limit is {{max}})',
     loading: 'Loading',
     retry: 'Try again',
     close: 'Close',
@@ -37,6 +38,7 @@ export const en: typeof ja = {
     reload: 'Reload',
   },
   field: {
+    CANNOT_CREATE: 'This row does not exist, and you cannot add rows.',
     REFERENCE_NOT_FOUND: 'The value does not exist in the referenced table.',
     REFERENCED: 'Cannot be deleted because other rows refer to it.',
     VALUE_REJECTED: 'The value breaks a rule of the database.',
@@ -188,6 +190,34 @@ export const en: typeof ja = {
     reloadDefinition: 'Reload',
     cannotCreate: 'You cannot add rows ({{reason}}).',
     cannotDelete: 'You cannot delete rows ({{reason}}).',
+    pick: 'Choose',
+    pickTitle: 'Choose {{name}}',
+    pickFrom: 'From: {{name}}',
+    pickSearch: 'Search',
+    pickList: 'Referenced rows',
+    pickRow: 'Choose {{value}}',
+    pickNone: 'No matching rows.',
+    addedShown:
+      'Only the first {{n}} of {{total}} added rows are shown in the table. You can see the rest in “Show the list”.',
+    export: 'Export CSV',
+    exportTitle: 'Export to CSV',
+    exportText: '{{n}} rows will be exported with the current filter and order.',
+    exportPending: 'Changes that are not applied yet are not included.',
+    guardFormulas: "Put “'” before text that works as a formula",
+    guardFormulasHelp:
+      'This keeps spreadsheets from running values that start with “=” and so on. A CSV file with this option cannot be imported.',
+    exportSave: 'Export',
+    import: 'Import CSV',
+    importTitle: 'Import from CSV',
+    importIntro:
+      'Rows are matched by the primary key, and the differences are loaded as changes not applied yet. Nothing is written to the database at this point.',
+    importHelp:
+      'The first row must contain column names. You can edit a file created with “Export CSV”. Missing columns are not changed. Rows cannot be deleted.',
+    importPending: 'You have changes that are not applied yet. Apply or discard them before importing.',
+    importSame: 'There is nothing to change ({{n}} identical rows).',
+    importRead: 'Load',
+    imported:
+      'Loaded {{added}} rows to add and {{changed}} to change ({{unchanged}} identical). Check them, then apply.',
     restrictions: {
       VIEW: 'it is a view',
       NO_PRIMARY_KEY: 'it has no primary key',

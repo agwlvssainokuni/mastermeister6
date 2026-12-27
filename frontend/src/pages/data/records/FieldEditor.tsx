@@ -32,6 +32,8 @@ export interface FieldEditorProps {
   onCommit: (value: string | null) => void
   /** 変えずに終えた */
   onCancel?: () => void
+  /** 参照先から選ぶ窓を開く。text は、選ぶ前に打っていた文字 */
+  onPick?: ((text: string) => void) | undefined
 }
 
 const NULL_CHOICE = '\u0000null'
@@ -107,7 +109,7 @@ function ChoiceEditor({ column, value, label, inline, onCommit, onCancel }: Fiel
   )
 }
 
-function TextEditor({ column, value, timeZone, label, inline, onCommit, onCancel }: FieldEditorProps) {
+function TextEditor({ column, value, timeZone, label, inline, onCommit, onCancel, onPick }: FieldEditorProps) {
   const { t } = useTranslation()
   const initial = toInput(column, value, timeZone)
   const [text, setText] = useState(initial)
@@ -160,6 +162,17 @@ function TextEditor({ column, value, timeZone, label, inline, onCommit, onCancel
           onChange={setText}
           onKeyDown={onKeyDown}
         />
+      )}
+      {onPick && column.reference && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          aria-label={t('records.pickTitle', { name: label })}
+          onClick={() => finish(() => onPick(text === initial ? '' : text))}
+        >
+          {t('records.pick')}
+        </Button>
       )}
       {column.valueType === 'STRING' && value !== '' && text === '' && (
         <Button type="button" size="sm" variant="ghost" onClick={() => finish(() => onCommit(''))}>

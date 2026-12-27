@@ -123,6 +123,32 @@ export interface ColumnDefinition {
   validations: ColumnValidation[]
   updateRestriction: Restriction | null
   insertRestriction: Restriction | null
+  /** 値を選べる参照先（REC-030）。無いか、読めなければ null */
+  reference: ColumnReference | null
+}
+
+export interface ColumnReference {
+  /** 1行を選ぶと、いっしょに値の入る列 */
+  columns: string[]
+  schema: string
+  table: string
+  label: Label | null
+  remarks: string | null
+}
+
+/** 参照先の検索の結果（REC-031） */
+export interface ReferencePage {
+  columns: {
+    name: string
+    label: Label | null
+    remarks: string | null
+    valueType: ValueType
+    /** この値が入る列。見出しの列なら null */
+    sets: string | null
+  }[]
+  rows: (string | null)[][]
+  page: number
+  hasNext: boolean
 }
 
 export interface TableDefinition {
@@ -181,6 +207,13 @@ export interface Row {
   rowVersion: string | null
   values: RowValues
   truncated: string[]
+}
+
+/** CSV を調べた結果（REC-041） */
+export interface CsvImported {
+  added: RowValues[]
+  changed: { row: Row; values: RowValues }[]
+  unchanged: number
 }
 
 export interface RowPage extends PageOf<Row> {
