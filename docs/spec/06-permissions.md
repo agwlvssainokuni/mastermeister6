@@ -56,7 +56,7 @@
 | クエリで使う | 全列を読める（`QRY-004`） |
 
 - 値を必ず入れる列（NULL 不可・既定値なし・自動採番でない）に `UPDATE` が無いときは、行を作れません。理由としてその列の件数を示します（読めない列の名前は出さない）。
-- できないことには理由を付けて返し、画面に出します: `VIEW`・`NO_PRIMARY_KEY`・`PRIMARY_KEY_NOT_READABLE`・`NO_PERMISSION`・`REQUIRED_COLUMN_NOT_EDITABLE`・`READ_ONLY_BY_CUSTOMIZATION`・`UNSUPPORTED_TYPE`。
+- できないことには理由を付けて返し、画面に出します: `VIEW`・`NO_PRIMARY_KEY`・`PRIMARY_KEY_NOT_READABLE`・`PRIMARY_KEY`（既にある行の主キーの列）・`NO_PERMISSION`・`REQUIRED_COLUMN_NOT_EDITABLE`・`READ_ONLY_BY_CUSTOMIZATION`・`UNSUPPORTED_TYPE`。
 
 ### PRM-013 キャッシュ
 

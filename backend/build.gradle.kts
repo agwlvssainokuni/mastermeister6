@@ -158,6 +158,8 @@ springBoot {
 val colimaSocket = file("${System.getProperty("user.home")}/.colima/default/docker.sock")
 
 fun Test.common() {
+    // UTC で動く CI でも、タイムゾーンの取り違えに気づけるようにする
+    systemProperty("user.timezone", "Asia/Tokyo")
     // jqwik の作業のファイルをソースの場所に残さない
     systemProperty("jqwik.database", layout.buildDirectory.file("jqwik-database").get().asFile.absolutePath)
     systemProperty("user.timezone", "Asia/Tokyo")

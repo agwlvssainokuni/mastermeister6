@@ -73,7 +73,18 @@ public abstract class ApiTest {
     }
 
     /** 消す順（参照する側が先） */
-    private static final List<String> TABLES = List.of("audit_events", "refresh_tokens", "login_attempts", "users");
+    private static final List<String> TABLES = List.of(
+            "audit_events",
+            "permissions",
+            "user_group_members",
+            "user_groups",
+            "meta_constraints",
+            "meta_columns",
+            "meta_tables",
+            "connections",
+            "refresh_tokens",
+            "login_attempts",
+            "users");
 
     @Autowired
     protected MockMvcTester mvc;
@@ -142,6 +153,11 @@ public abstract class ApiTest {
 
     protected <T> T read(MvcTestResult result, String path) {
         return JsonPath.read(body(result), path);
+    }
+
+    /** 応答の中の1つの値。型を決めずに比べるときに使う。 */
+    protected Object value(MvcTestResult result, String path) {
+        return read(result, path);
     }
 
     protected String body(MvcTestResult result) {

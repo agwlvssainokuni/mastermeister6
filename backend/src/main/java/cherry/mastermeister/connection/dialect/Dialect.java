@@ -1,0 +1,139 @@
+/*
+ * Copyright 2026 agwlvssainokuni
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package cherry.mastermeister.connection.dialect;
+
+import cherry.mastermeister.connection.ValueType;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** 対象DB の種類ごとの違い（CON-023）。違いはここだけに書く。 */
+public interface Dialect {
+
+    Pattern DATABASE = Pattern.compile("[^/?&;#@=:\\\\'\"\\s\\p{Cntrl}]+");
+
+    int defaultPort();
+
+    /** データベースの名前に使える文字。URL で意味を持つ記号を入れさせない。 */
+    default Pattern databasePattern() {
+        return DATABASE;
+    }
+
+    /** ドライバーに渡す URL。資格情報は入れない。 */
+    String jdbcUrl(String host, int port, String database);
+
+    /** いつも付けるパラメータ。利用者が指定したものより優先する。 */
+    Map<String, String> fixedParameters();
+
+    /** 利用者が指定できないパラメータの名前（小文字）。ファイルの読み書きやクラスの読み込みにつながるもの。 */
+    Set<String> forbiddenParameters();
+
+    /** 接続を作ったときに1回だけ流す文。時刻の扱いを UTC にそろえる。 */
+    String initialSql();
+
+    /** データベース（カタログ）をスキーマとして扱うか。MySQL と MariaDB。 */
+    default boolean catalogIsSchema() {
+        return false;
+    }
+
+    boolean isSystemSchema(String schema);
+
+    /** 名前を引用符で囲む。 */
+    default String quote(String identifier) {
+        return '"' + identifier.replace("\"", "\"\"") + '"';
+    }
+
+    default String qualified(String schema, String table) {
+        return quote(schema) + "." + quote(table);
+    }
+
+    /** 並べ替えの句。NULL は昇順で最後、降順で最初にそろえる（REC-003）。 */
+    default String orderBy(String column, boolean ascending) {
+        return column + (ascending ? " ASC NULLS LAST" : " DESC NULLS FIRST");
+    }
+
+    /** 名前にスキーマを付けない SQL の、対象のスキーマを切り替える。 */
+    void switchSchema(Connection connection, String schema) throws SQLException;
+
+    /** 時点を表す列（{@code DATETIME_TZ}）を読む。 */
+    default OffsetDateTime readInstant(ResultSet rs, int index) throws SQLException {
+        return rs.getObject(index, OffsetDateTime.class);
+    }
+
+    /** {@code DatabaseMetaData} の型から分類を決める。 */
+    default ValueType classify(int jdbcType, String typeName, int size) {
+        // H2 は UUID を BINARY として返すため、名前を先に見る
+        if (typeName.toLowerCase(Locale.ROOT).equals("uuid")) {
+            return ValueType.UUID;
+        }
+        return switch (jdbcType) {
+            case Types.CHAR, Types.VARCHAR, Types.LONGVARCHAR, Types.NCHAR, Types.NVARCHAR, Types.LONGNVARCHAR ->
+                ValueType.STRING;
+            case Types.CLOB, Types.NCLOB -> ValueType.STRING;
+            case Types.TINYINT, Types.SMALLINT, Types.INTEGER, Types.BIGINT -> ValueType.INTEGER;
+            case Types.DECIMAL, Types.NUMERIC, Types.REAL, Types.FLOAT, Types.DOUBLE -> ValueType.DECIMAL;
+            case Types.BOOLEAN -> ValueType.BOOLEAN;
+            case Types.BIT -> size <= 1 ? ValueType.BOOLEAN : ValueType.BINARY;
+            case Types.DATE -> ValueType.DATE;
+            case Types.TIME -> ValueType.TIME;
+            case Types.TIMESTAMP -> ValueType.DATETIME;
+            case Types.TIMESTAMP_WITH_TIMEZONE -> ValueType.DATETIME_TZ;
+            case Types.BINARY, Types.VARBINARY, Types.LONGVARBINARY, Types.BLOB -> ValueType.BINARY;
+            default -> ValueType.OTHER;
+        };
+    }
+
+    /** つながらない理由（CON-002）。 */
+    default ConnectFailure classifyConnectFailure(SQLException e) {
+        String state = sqlState(e);
+        if (state.startsWith("28")) {
+            return ConnectFailure.AUTHENTICATION_FAILED;
+        }
+        if (state.equals("3D000")) {
+            return ConnectFailure.DATABASE_NOT_FOUND;
+        }
+        if (hasCause(e, List.of(java.net.SocketTimeoutException.class, java.sql.SQLTimeoutException.class))) {
+            return ConnectFailure.TIMEOUT;
+        }
+        if (state.startsWith("08")
+                || hasCause(e, List.of(java.net.ConnectException.class, java.net.UnknownHostException.class))) {
+            return ConnectFailure.HOST_UNREACHABLE;
+        }
+        return ConnectFailure.OTHER;
+    }
+
+    static String sqlState(SQLException e) {
+        return e.getSQLState() == null ? "" : e.getSQLState();
+    }
+
+    static boolean hasCause(Throwable e, List<Class<? extends Throwable>> types) {
+        for (Throwable cause = e; cause != null && cause != cause.getCause(); cause = cause.getCause()) {
+            for (Class<? extends Throwable> type : types) {
+                if (type.isInstance(cause)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}
