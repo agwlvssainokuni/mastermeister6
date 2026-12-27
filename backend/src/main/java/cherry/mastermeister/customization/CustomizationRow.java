@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

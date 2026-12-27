@@ -26,7 +26,6 @@ export const en: typeof ja = {
     cancel: 'Cancel',
     save: 'Save',
     edit: 'Edit',
-    none: 'None',
     traceId: 'Reference: {{id}}',
     networkTitle: 'Cannot reach the server',
     networkDetail: 'Check your network connection and try again.',
@@ -77,7 +76,6 @@ export const en: typeof ja = {
     connection: 'Connection',
     currentConnection: 'Current connection',
     chooseConnection: 'Choose one',
-    connectionChanged: 'Switched to “{{name}}”.',
     lightTheme: 'Use the light theme',
     darkTheme: 'Use the dark theme',
     otherLanguage: '日本語',
@@ -239,7 +237,6 @@ export const en: typeof ja = {
     actions: 'Actions',
     readOnly: 'read-only',
     editCell: 'Edit {{name}}',
-    primaryKey: 'Primary key',
   },
   connections: {
     removedCustomizations: 'Deleted {{n}} display settings because their targets no longer exist.',

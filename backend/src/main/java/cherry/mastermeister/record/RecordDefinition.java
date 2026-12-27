@@ -17,12 +17,12 @@ package cherry.mastermeister.record;
 
 import cherry.mastermeister.common.security.OpaqueTokens;
 import cherry.mastermeister.connection.ValueType;
+import cherry.mastermeister.customization.Label;
+import cherry.mastermeister.customization.TableCustomization.Option;
+import cherry.mastermeister.customization.TableCustomization.SortKey;
+import cherry.mastermeister.customization.TableCustomization.Validation;
+import cherry.mastermeister.customization.Widget;
 import cherry.mastermeister.permission.TableAccess.Restriction;
-import cherry.mastermeister.record.customization.Label;
-import cherry.mastermeister.record.customization.TableCustomization.Option;
-import cherry.mastermeister.record.customization.TableCustomization.SortKey;
-import cherry.mastermeister.record.customization.TableCustomization.Validation;
-import cherry.mastermeister.record.customization.Widget;
 import java.util.List;
 import java.util.Optional;
 

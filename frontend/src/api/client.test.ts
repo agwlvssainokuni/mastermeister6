@@ -90,6 +90,26 @@ describe('トークンの更新（AUT-013）', () => {
   })
 })
 
+it('更新の途中でログアウトしても、ログインした状態に戻らない（AUT-014）', async () => {
+  const sent: string[] = []
+  const answers: (() => void)[] = []
+  vi.stubGlobal('fetch', async (path: string) => {
+    sent.push(path)
+    if (path !== REFRESH) return new Response(null, { status: 204 })
+    await new Promise<void>((resolve) => answers.push(resolve))
+    return Response.json({ accessToken: 'late', user: USER })
+  })
+
+  const starting = client.startSession()
+  const leaving = client.logout()
+  await vi.waitFor(() => expect(sent).toEqual([REFRESH]))
+  answers[0]!()
+  await Promise.all([starting, leaving])
+
+  expect(sent).toEqual([REFRESH, '/api/auth/session/logout'])
+  expect(client.getSession()).toEqual({ status: 'anonymous', loggedOut: true })
+})
+
 it('アクセストークンを、ブラウザに保存しない（AUT-010）', async () => {
   fakeApi(() => ({ status: 200, body: { accessToken: 'secret-token', user: USER } }))
   await client.login('a@example.com', 'x')

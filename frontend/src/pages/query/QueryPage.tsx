@@ -45,7 +45,7 @@ import { SaveDialog } from './SaveDialog'
 import { QueryError, SqlProblem } from './SqlProblem'
 import { recallSchema, rememberSchema } from './schemaMemory'
 
-/** 書きかけの内容。同じ接続の中でほかの画面へ行って戻ったときに、続きから始められるようにする */
+/** 書きかけの内容。ほかの画面へ行って戻ったときに、続きから始められるようにする */
 interface Work {
   tab: number
   builder: Builder
@@ -54,6 +54,7 @@ interface Work {
   schema: string
   drafts: Drafts
 }
+/** 利用者と接続ごとの書きかけ。同じタブで別の人がログインしても、前の人の内容は出さない */
 const works = new Map<string, Work>()
 
 /** クエリの画面（QRY・UI-041）。?saved= で保存クエリを、?history= で履歴を開く。 */
@@ -101,7 +102,11 @@ interface EditorProps {
   history: QueryExecution | undefined
 }
 
-function initialWork({ connectionId, schemas, saved, history }: EditorProps, timeZone: string): Work {
+function initialWork(
+  { connectionId, schemas, saved, history }: EditorProps,
+  timeZone: string,
+  kept: Work | undefined,
+): Work {
   const remembered = recallSchema(connectionId)
   const wanted = history?.schema ?? remembered
   const schema = wanted !== null && schemas.includes(wanted) ? wanted : (schemas[0] ?? '')
@@ -117,7 +122,6 @@ function initialWork({ connectionId, schemas, saved, history }: EditorProps, tim
   if (saved) {
     return { tab: 1, builder: EMPTY, handSql: saved.sql, schema, drafts: toDrafts(saved.parameters, timeZone, false) }
   }
-  const kept = works.get(connectionId)
   return kept && schemas.includes(kept.schema) ? kept : { tab: 0, builder: EMPTY, handSql: null, schema, drafts: {} }
 }
 
@@ -125,8 +129,10 @@ function Editor(props: EditorProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { connectionId, schemas, saved, history } = props
-  const timeZone = useUser().timeZone ?? browserTimeZone()
-  const [work, setWork] = useState<Work>(() => initialWork(props, timeZone))
+  const user = useUser()
+  const timeZone = user.timeZone ?? browserTimeZone()
+  const workKey = `${user.id}:${connectionId}`
+  const [work, setWork] = useState<Work>(() => initialWork(props, timeZone, works.get(workKey)))
   /** 保存クエリを、保存したとおりに実行するか。直し始めたら false */
   const [asSaved, setAsSaved] = useState(saved !== undefined && (history === undefined || history.sql === saved.sql))
   const [saving, setSaving] = useState(false)
@@ -138,8 +144,8 @@ function Editor(props: EditorProps) {
   const update = (patch: Partial<Work>) => setWork((previous) => ({ ...previous, ...patch }))
   const fresh = saved === undefined && history === undefined
   useEffect(() => {
-    if (fresh) works.set(connectionId, work)
-  }, [fresh, connectionId, work])
+    if (fresh) works.set(workKey, work)
+  }, [fresh, workKey, work])
 
   const base = `/api/connections/${connectionId}/queries`
   const catalog = useApi<BuilderTable[]>(
@@ -369,7 +375,7 @@ function Editor(props: EditorProps) {
           onClose={() => setSaving(false)}
           onSaved={(id) => {
             setSaving(false)
-            works.delete(connectionId)
+            works.delete(workKey)
             void navigate(`/c/${connectionId}/query?saved=${id}`, { replace: true })
           }}
         />

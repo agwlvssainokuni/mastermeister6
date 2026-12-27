@@ -13,9 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
+  ADMIN,
   createConnection,
+  deactivateAll,
   expectAccessible,
   grantAll,
   login,
@@ -101,6 +103,27 @@ test('外観を選ぶとその場で試せ、保存すると、ログインの�
   expect(errors).toEqual([])
 })
 
+/** 主な画面の URL（UI-003）。接続と権限の用意ができていること */
+const mainPages = (connection: number) => [
+  '/',
+  `/c/${connection}/data`,
+  `/c/${connection}/data/table?schema=sales&table=tasks`,
+  `/c/${connection}/data/structure?schema=sales&table=tasks`,
+  `/c/${connection}/query`,
+  `/c/${connection}/saved-queries`,
+  `/c/${connection}/history`,
+  '/me/preferences',
+  '/me/password',
+  '/admin/users',
+  '/admin/invitations',
+  '/admin/groups',
+  '/admin/connections',
+  `/admin/permissions?connection=${connection}`,
+  `/admin/customization?connection=${connection}`,
+  '/admin/audit',
+  '/admin/appearance',
+]
+
 test('ダークテーマで、すべての主な画面の文字が読める（UI-042）', async ({ page, request }) => {
   const errors = watchErrors(page)
   const connection = await createConnection(request, 'ダークテーマの確かめ')
@@ -109,25 +132,7 @@ test('ダークテーマで、すべての主な画面の文字が読める（UI
   await page.goto('/login')
   await login(page)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  const table = 'schema=sales&table=tasks'
-  for (const path of [
-    '/',
-    `/c/${connection}/data`,
-    `/c/${connection}/data/table?${table}`,
-    `/c/${connection}/data/structure?${table}`,
-    `/c/${connection}/query`,
-    `/c/${connection}/saved-queries`,
-    `/c/${connection}/history`,
-    '/me/preferences',
-    '/me/password',
-    '/admin/users',
-    '/admin/invitations',
-    '/admin/groups',
-    '/admin/connections',
-    `/admin/permissions?connection=${connection}`,
-    `/admin/customization?connection=${connection}`,
-    '/admin/audit',
-  ]) {
+  for (const path of mainPages(connection)) {
     // oxlint-disable-next-line no-await-in-loop
     await page.goto(path)
     // oxlint-disable-next-line no-await-in-loop
@@ -139,3 +144,53 @@ test('ダークテーマで、すべての主な画面の文字が読める（UI
   }
   expect(errors).toEqual([])
 })
+
+test('英語に切り替えると、どの画面にも日本語の文言が残らない（UI-042）', async ({ page, request }) => {
+  const errors = watchErrors(page)
+  // 使える接続の名前は、上のバーに出る。ほかのテストの日本語の名前を出さない
+  await deactivateAll(request)
+  const connection = await createConnection(request, 'English check')
+  await grantAll(request, connection)
+  await page.goto('/login')
+  await login(page)
+  await page.getByRole('button', { name: `${ADMIN.email} のメニュー` }).click()
+  await page.getByRole('menuitem', { name: 'English' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+
+  const left: Record<string, string[]> = {}
+  for (const path of mainPages(connection)) {
+    // oxlint-disable-next-line no-await-in-loop
+    await page.goto(path)
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // oxlint-disable-next-line no-await-in-loop
+    await expect(page.getByText('Loading')).toHaveCount(0)
+    // oxlint-disable-next-line no-await-in-loop
+    const japanese = await japaneseTexts(page)
+    if (japanese.length > 0) left[path] = japanese
+  }
+  expect(left).toEqual({})
+  expect(await page.locator('html').getAttribute('lang')).toBe('en')
+  expect(errors).toEqual([])
+})
+
+/** 画面と、読み上げに使う名前に残っている日本語。登録されているデータの分は除く */
+function japaneseTexts(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const data = 'td, option, [data-user-content]'
+    const found = new Set<string>()
+    const add = (text: string | null) => {
+      if (text !== null && /[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) found.add(text.trim())
+    }
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      if (texts.currentNode.parentElement?.closest(data) === null) add(texts.currentNode.nodeValue)
+    }
+    for (const element of document.body.querySelectorAll('*')) {
+      if (element.closest(data) !== null) continue
+      for (const name of ['aria-label', 'title', 'placeholder', 'alt']) add(element.getAttribute(name))
+    }
+    add(document.title)
+    return [...found]
+  })
+}

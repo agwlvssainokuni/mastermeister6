@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import cherry.mastermeister.audit.AuditEntry;
 import cherry.mastermeister.audit.AuditService;
@@ -26,8 +26,8 @@ import cherry.mastermeister.connection.ConnectionService;
 import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.schema.SchemaCatalogs;
 import cherry.mastermeister.connection.schema.TableMeta;
-import cherry.mastermeister.record.customization.TableCustomization.ColumnCustomization;
-import cherry.mastermeister.record.customization.TableCustomization.Validation;
+import cherry.mastermeister.customization.TableCustomization.ColumnCustomization;
+import cherry.mastermeister.customization.TableCustomization.Validation;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;

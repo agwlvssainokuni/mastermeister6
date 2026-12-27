@@ -51,6 +51,8 @@ export function Shell() {
   const context = useMemo(() => ({ connections, current }), [connections, current])
 
   const currentId = current?.id
+  // 接続を切り替えたら、同じ種類の画面の先頭へ移る（UI-002）
+  const section = /^\/c\/[^/]+\/(query|saved-queries|history)/.exec(pathname)?.[1] ?? 'data'
   useEffect(() => {
     if (currentId !== undefined) rememberConnection(currentId)
   }, [currentId])
@@ -141,7 +143,7 @@ export function Shell() {
                 description: connection.id === currentId ? t('shell.currentConnection') : undefined,
                 // 切り替わったことは、上のバーの名前で分かる。未反映の変更があって移らないこともあるため、知らせは出さない
                 onClick: () => {
-                  if (connection.id !== currentId) void navigate(`/c/${connection.id}/data`)
+                  if (connection.id !== currentId) void navigate(`/c/${connection.id}/${section}`)
                 },
               }))}
             />

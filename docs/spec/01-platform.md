@@ -12,7 +12,7 @@
 | メールのテンプレート | java-mustache-processor（Git サブモジュール `vendor/java-mustache-processor`） |
 | SQL の構文解析 | JSqlParser |
 | 内部DB の読み書き | JPA と Flyway |
-| 対象DB の読み書き | Spring の JDBC（`NamedParameterJdbcTemplate`） |
+| 対象DB の読み書き | JDBC を直接使う。DB ごとの違いは方言（`CON-023`）にまとめる |
 
 - 版は、開発の時点で最新の安定版を使い、固定します。
 - バックエンドのパッケージは `cherry.mastermeister` で始めます。
@@ -25,10 +25,12 @@
 common ← audit ← user ← auth ← account（招待・登録・利用者の管理・自分の設定・再設定）
 common ← mail ← account
 common ← connection（接続・取込・方言） ← permission（グループ・権限） ← record（表示と編集）
-                                                                      ← query（実行・ビルダー・保存・履歴）
+                                      ← customization（カスタマイズ定義） ← record
+permission・customization ← query（実行・ビルダー・保存・履歴）
+audit ← auditview（監査の画面）、audit ← appearance（外観の設定）
 ```
 
-- `connection`・`permission`・`record`・`query` は、`audit` と `user` を使えます。`record` と `query` は互いに使いません。両方が使うもの（値の変換・SQL の解析）は `connection` か `common` に置きます。
+- `connection`・`permission`・`customization`・`record`・`query` は、`audit`・`user`・`auth` を使えます。`record` と `query` は互いに使いません。両方が使うもの（値の変換・SQL の解析）は `connection` か `common` に置きます。
 - 下の層から上の層へ知らせるとき（取込が終わった、利用者を止めたなど）は、イベントで知らせます。
 - 依存の向きと循環が無いことを、自動テスト（ArchUnit）で確かめます。
 
@@ -138,7 +140,7 @@ common ← connection（接続・取込・方言） ← permission（グルー�
 
 | 種類 | 内容 |
 |---|---|
-| 単体 | 権限の合成・SQL の生成と解析・値の変換・YAML の読み書きは、性質のテスト（jqwik・fast-check）も行う |
+| 単体 | 権限の合成・SQL の生成と解析・値の変換・YAML の読み書きは、性質のテスト（jqwik）も行う。どれもサーバーの側にある |
 | 結合（内部DB） | アプリ全体を起動し、API から内部DB まで通す。H2 と PostgreSQL の両方 |
 | 結合（対象DB） | MySQL・MariaDB・PostgreSQL の本物（Testcontainers）と H2 で、取込・読み取り・書き込み・クエリを通す |
 | 画面の部品 | Vitest と Testing Library |

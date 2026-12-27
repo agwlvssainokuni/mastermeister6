@@ -45,6 +45,7 @@ export type SessionState =
 let accessToken: string | null = null
 let state: SessionState = { status: 'starting' }
 let refreshing: Promise<boolean> | null = null
+let lastTurn: Promise<unknown> = Promise.resolve()
 const listeners = new Set<() => void>()
 
 function setState(next: SessionState): void {
@@ -119,11 +120,19 @@ async function refreshUnderLock(): Promise<boolean> {
   }
 }
 
+/**
+ * 更新とログアウトを、別のタブの分も含めて1つずつ行う。
+ * 重なると、ログアウトした後に更新の応答が届いて、ログインした状態に戻ってしまう。
+ */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = lastTurn.then(async () => ('locks' in navigator ? navigator.locks.request('mm-refresh', work) : work()))
+  lastTurn = turn.catch(() => undefined)
+  return turn
+}
+
 /** トークンを更新する。同じタブでは1つにまとめ、別のタブとは順番に行う（AUT-013）。 */
 function refresh(): Promise<boolean> {
-  refreshing ??= (
-    'locks' in navigator ? navigator.locks.request('mm-refresh', refreshUnderLock) : refreshUnderLock()
-  ).finally(() => {
+  refreshing ??= inTurn(refreshUnderLock).finally(() => {
     refreshing = null
   })
   return refreshing
@@ -144,10 +153,12 @@ export async function login(email: string, password: string): Promise<void> {
   acceptSession((await response.json()) as SessionBody)
 }
 
-export async function logout(): Promise<void> {
-  const response = await send('POST', '/api/auth/session/logout', undefined, null)
-  if (!response.ok) throw await ApiError.from(response)
-  forget(true)
+export function logout(): Promise<void> {
+  return inTurn(async () => {
+    const response = await send('POST', '/api/auth/session/logout', undefined, null)
+    if (!response.ok) throw await ApiError.from(response)
+    forget(true)
+  })
 }
 
 /** トークンの期限が切れていたら、更新して1回だけやり直す。 */

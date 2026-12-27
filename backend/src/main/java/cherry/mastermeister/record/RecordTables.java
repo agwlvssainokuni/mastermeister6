@@ -17,10 +17,10 @@ package cherry.mastermeister.record;
 
 import cherry.mastermeister.connection.TargetConnection;
 import cherry.mastermeister.connection.dialect.Dialect;
+import cherry.mastermeister.customization.Customizations;
 import cherry.mastermeister.permission.AccessService;
 import cherry.mastermeister.permission.AccessService.Access;
 import cherry.mastermeister.permission.TableAccess;
-import cherry.mastermeister.record.customization.Customizations;
 import java.util.Map;
 import java.util.function.Function;
 import org.springframework.stereotype.Component;

@@ -13,12 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import cherry.mastermeister.auth.LoginUser;
-import cherry.mastermeister.record.customization.CustomizationYamlService.Preview;
-import cherry.mastermeister.record.customization.CustomizationYamlService.TableName;
-import cherry.mastermeister.record.customization.CustomizationYamlService.TableView;
+import cherry.mastermeister.customization.CustomizationYamlService.Preview;
+import cherry.mastermeister.customization.CustomizationYamlService.TableName;
+import cherry.mastermeister.customization.CustomizationYamlService.TableView;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;

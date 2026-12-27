@@ -17,13 +17,13 @@ package cherry.mastermeister.record;
 
 import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.schema.TableMeta;
+import cherry.mastermeister.customization.Label;
+import cherry.mastermeister.customization.TableCustomization;
+import cherry.mastermeister.customization.TableCustomization.ColumnCustomization;
+import cherry.mastermeister.customization.TableCustomization.SortKey;
+import cherry.mastermeister.customization.Widget;
 import cherry.mastermeister.permission.TableAccess;
 import cherry.mastermeister.permission.TableAccess.Restriction;
-import cherry.mastermeister.record.customization.Label;
-import cherry.mastermeister.record.customization.TableCustomization;
-import cherry.mastermeister.record.customization.TableCustomization.ColumnCustomization;
-import cherry.mastermeister.record.customization.TableCustomization.SortKey;
-import cherry.mastermeister.record.customization.Widget;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;

@@ -24,7 +24,6 @@ export const ja = {
     cancel: 'やめる',
     save: '保存する',
     edit: '編集',
-    none: 'なし',
     traceId: '番号: {{id}}',
     networkTitle: 'サーバーにつながりません',
     networkDetail: '通信の状態を確かめてから、もう一度実行してください。',
@@ -75,7 +74,6 @@ export const ja = {
     connection: '接続',
     currentConnection: '現在の接続',
     chooseConnection: '選んでください',
-    connectionChanged: '接続を「{{name}}」に切り替えました。',
     lightTheme: 'ライトテーマにする',
     darkTheme: 'ダークテーマにする',
     otherLanguage: 'English',
@@ -234,7 +232,6 @@ export const ja = {
     actions: '操作',
     readOnly: '読取',
     editCell: '{{name}}を編集',
-    primaryKey: '主キー',
   },
   connections: {
     removedCustomizations: '対象が無くなったため、表示の調整を {{n}} 件消しました。',

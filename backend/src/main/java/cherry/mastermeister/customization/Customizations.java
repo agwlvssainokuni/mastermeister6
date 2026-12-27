@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import cherry.mastermeister.common.config.CacheRevision;
 import cherry.mastermeister.connection.schema.SchemaCatalog;
 import cherry.mastermeister.connection.schema.SchemaImportListener;
 import cherry.mastermeister.connection.schema.TableMeta;
-import cherry.mastermeister.record.customization.TableCustomization.ColumnCustomization;
+import cherry.mastermeister.customization.TableCustomization.ColumnCustomization;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

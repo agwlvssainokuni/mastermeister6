@@ -13,13 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record;
+package cherry.mastermeister.customization;
 
-import cherry.mastermeister.support.PostgresInternalDb;
-import org.junit.jupiter.api.Tag;
-import org.springframework.context.annotation.Import;
-
-/** 同じテストを、内部DB を PostgreSQL にして流す。 */
-@Tag("container")
-@Import(PostgresInternalDb.class)
-class CustomizationApiPostgresTest extends CustomizationApiTest {}
+/** 日本語と英語の文字。片方だけを決めたときは、両方に同じものを使う。 */
+public record Label(String ja, String en) {}

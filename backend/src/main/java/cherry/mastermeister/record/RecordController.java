@@ -16,13 +16,13 @@
 package cherry.mastermeister.record;
 
 import cherry.mastermeister.auth.LoginUser;
+import cherry.mastermeister.customization.Customizations;
+import cherry.mastermeister.customization.Label;
 import cherry.mastermeister.permission.AccessService;
 import cherry.mastermeister.permission.TableAccess;
 import cherry.mastermeister.record.RecordApplyService.Applied;
 import cherry.mastermeister.record.RecordApplyService.ApplyRequest;
 import cherry.mastermeister.record.RecordTable.RecordColumn;
-import cherry.mastermeister.record.customization.Customizations;
-import cherry.mastermeister.record.customization.Label;
 import java.util.List;
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;

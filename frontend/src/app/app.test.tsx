@@ -457,3 +457,24 @@ it('参照先から検索して選ぶと、いっしょに入る列にも値が�
     { operation: 'UPDATE', key: { id: '1' }, rowVersion: 'r1', values: { customer: 'C014' } },
   ])
 }, 60_000)
+
+it('接続を切り替えると、同じ種類の画面へ移る（UI-002）', async () => {
+  const user = userEvent.setup()
+  await open(
+    '/c/7/history',
+    signedIn(false, ({ path }) =>
+      path === '/api/connections'
+        ? {
+            status: 200,
+            body: [
+              { id: 7, name: '販売管理' },
+              { id: 8, name: '在庫管理' },
+            ],
+          }
+        : undefined,
+    ),
+  )
+  await user.click(await screen.findByRole('button', { name: /販売管理/ }))
+  await user.click(screen.getByRole('menuitem', { name: '在庫管理' }))
+  await vi.waitFor(() => expect(window.location.pathname).toBe('/c/8/history'))
+}, 60_000)

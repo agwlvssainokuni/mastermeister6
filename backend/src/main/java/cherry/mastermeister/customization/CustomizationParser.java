@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import cherry.mastermeister.common.error.FieldError;
 import cherry.mastermeister.common.yaml.YamlReader;
@@ -23,11 +23,11 @@ import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.connection.schema.SchemaCatalog;
 import cherry.mastermeister.connection.schema.TableMeta;
 import cherry.mastermeister.connection.value.ValueParser;
-import cherry.mastermeister.record.customization.TableCustomization.ColumnCustomization;
-import cherry.mastermeister.record.customization.TableCustomization.Option;
-import cherry.mastermeister.record.customization.TableCustomization.Reference;
-import cherry.mastermeister.record.customization.TableCustomization.SortKey;
-import cherry.mastermeister.record.customization.TableCustomization.Validation;
+import cherry.mastermeister.customization.TableCustomization.ColumnCustomization;
+import cherry.mastermeister.customization.TableCustomization.Option;
+import cherry.mastermeister.customization.TableCustomization.Reference;
+import cherry.mastermeister.customization.TableCustomization.SortKey;
+import cherry.mastermeister.customization.TableCustomization.Validation;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;

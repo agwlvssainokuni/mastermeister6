@@ -41,6 +41,10 @@ class ArchitectureTest {
                     "..audit..", "..user..", "..auth..", "..connection..", "..permission..", "..record..", "..query..");
 
     @ArchTest
+    static final ArchRule 行とクエリは互いに使わない =
+            slices().matching("cherry.mastermeister.(record|query)..").should().notDependOnEachOther();
+
+    @ArchTest
     static final ArchRule 監査は共通だけを使う = noClasses()
             .that()
             .resideInAPackage("..mastermeister.audit..")

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record.customization;
+package cherry.mastermeister.customization;
 
 import cherry.mastermeister.connection.ValueType;
 import cherry.mastermeister.connection.schema.ColumnMeta;
