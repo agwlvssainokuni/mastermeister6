@@ -78,3 +78,9 @@ tasks.register("verify") {
     dependsOn(quick)
     dependsOn(":backend:integrationTest")
 }
+
+tasks.register("e2eTest") {
+    group = "verification"
+    description = "WAR をブラウザで操作して確かめる（Playwright）"
+    dependsOn(":backend:e2eTest")
+}

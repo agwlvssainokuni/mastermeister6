@@ -59,11 +59,11 @@ export function PermissionTree(props: PermissionTreeProps) {
         <colgroup>
           <col style={{ width: 40 }} />
           <col />
-          <col style={{ width: 190 }} />
-          <col style={{ width: 90 }} />
-          <col style={{ width: 260 }} />
-          <col style={{ width: 120 }} />
-          <col style={{ width: 120 }} />
+          <col style={{ width: 178 }} />
+          <col style={{ width: 84 }} />
+          <col style={{ width: 220 }} />
+          <col style={{ width: 108 }} />
+          <col style={{ width: 108 }} />
         </colgroup>
         <thead>
           <tr>
@@ -143,7 +143,7 @@ function Row({ row, saving, ...props }: PermissionTreeProps & { row: PermissionR
           ))}
           {row.view && <span className="permissions-mark">{t('permissions.view')}</span>}
           {row.remarks && (
-            <span className="muted permissions-label" title={row.remarks}>
+            <span className="muted permissions-label permissions-remarks" title={row.remarks}>
               {row.remarks}
             </span>
           )}

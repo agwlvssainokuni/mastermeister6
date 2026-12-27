@@ -40,3 +40,9 @@
 .pager-page-input {
   width: 72px;
 }
+
+/* 入力欄の既定の幅は枠より広く、隣のボタンに重なる */
+.pager-page-input input {
+  box-sizing: border-box;
+  width: 100%;
+}

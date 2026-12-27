@@ -76,11 +76,6 @@ body {
   font-weight: 400;
 }
 
-.mono {
-  font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
-  font-size: var(--font-size-sm);
-}
-
 .link-button {
   padding: 0;
   border: none;
@@ -90,6 +85,12 @@ body {
   color: var(--color-primary-emphasis-text);
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* .link-button と一緒に使うため、その後ろに置く */
+.mono {
+  font-family: 'Noto Sans Mono', 'Noto Sans JP', monospace;
+  font-size: var(--font-size-sm);
 }
 
 .button-row {

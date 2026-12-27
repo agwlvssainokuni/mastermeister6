@@ -156,6 +156,17 @@ springBoot {
     buildInfo { excludes.set(setOf("time")) }
 }
 
+// 手元で動かすとき。設定はプロジェクトの直下の .env から読み、内部DB のファイルも直下の data/ に置く
+tasks.bootRun {
+    workingDir = rootProject.projectDir
+    val envFile = rootProject.file(".env")
+    if (envFile.exists()) {
+        envFile.readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") && "=" in it }
+            .forEach { environment(it.substringBefore("="), it.substringAfter("=")) }
+    }
+}
+
 // ---- テスト（PLT-041） ----
 
 // コンテナを使うテストには @Tag("container") を付け、integrationTest だけで流す
