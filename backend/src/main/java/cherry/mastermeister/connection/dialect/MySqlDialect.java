@@ -17,6 +17,7 @@ package cherry.mastermeister.connection.dialect;
 
 import cherry.mastermeister.connection.ValueType;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -24,7 +25,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 public class MySqlDialect implements Dialect {
 
@@ -76,7 +79,8 @@ public class MySqlDialect implements Dialect {
 
     @Override
     public String initialSql() {
-        return "SET time_zone = '+00:00'";
+        // 長すぎる値などを、黙って切り詰めて入れさせない
+        return "SET time_zone = '+00:00', sql_mode = CONCAT(@@sql_mode, ',STRICT_ALL_TABLES')";
     }
 
     @Override
@@ -114,6 +118,38 @@ public class MySqlDialect implements Dialect {
     public OffsetDateTime readInstant(ResultSet rs, int index) throws SQLException {
         LocalDateTime value = rs.getObject(index, LocalDateTime.class);
         return value == null ? null : value.atOffset(ZoneOffset.UTC);
+    }
+
+    @Override
+    public void bind(PreparedStatement statement, int index, Object value) throws SQLException {
+        switch (value) {
+            // 読むときと同じ理由で、UTC の日時として渡す
+            case OffsetDateTime instant ->
+                statement.setObject(
+                        index, instant.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+            case UUID uuid -> statement.setString(index, uuid.toString());
+            default -> Dialect.super.bind(statement, index, value);
+        }
+    }
+
+    /** 既定では、\\ も引用符を打ち消す文字として働く。 */
+    @Override
+    public String stringLiteral(String value) {
+        return Dialect.super.stringLiteral(value.replace("\\", "\\\\"));
+    }
+
+    @Override
+    public Optional<WriteFailure> classifyWriteFailure(SQLException e) {
+        return switch (e.getErrorCode()) {
+            case 1062, 1586 -> Optional.of(WriteFailure.DUPLICATE);
+            case 1216, 1452 -> Optional.of(WriteFailure.REFERENCE_NOT_FOUND);
+            case 1217, 1451 -> Optional.of(WriteFailure.REFERENCED);
+            case 1048, 1364 -> Optional.of(WriteFailure.NOT_NULL);
+            case 1142, 1143, 1290 -> Optional.of(WriteFailure.DENIED_BY_DATABASE);
+            // CHECK 制約、長さ・範囲・形の誤り、トリガーの SIGNAL
+            case 3819, 4025, 1264, 1265, 1292, 1366, 1406, 1411, 1525, 1644 -> Optional.of(WriteFailure.VALUE_REJECTED);
+            default -> Dialect.super.classifyWriteFailure(e);
+        };
     }
 
     @Override

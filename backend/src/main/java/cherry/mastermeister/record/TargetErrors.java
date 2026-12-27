@@ -19,32 +19,43 @@ import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.ErrorCode;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** 対象DB の読み取りの失敗を、エラー応答に直す。 */
+/** 対象DB の失敗を、エラー応答に直す。例外の文言には値が入ることがあるため、ログにも応答にも出さない。 */
 final class TargetErrors {
 
     private static final Logger log = LoggerFactory.getLogger(TargetErrors.class);
 
+    /** 時間切れ・排他の待ちの上限・行き詰まり */
+    private static final Set<String> TIMEOUT_STATES = Set.of("57014", "55P03", "40001", "40P01", "HYT00", "HYT01");
+
+    private static final Set<Integer> TIMEOUT_CODES = Set.of(1205, 1213, 1969, 3024, 50200, 57014);
+
     private TargetErrors() {}
 
-    static ApiException reading(long connectionId, SQLException e) {
+    /** @param handwritten 利用者が書いた SQL を含むか。含むなら、書き方の誤りとして返す */
+    static ApiException reading(long connectionId, SQLException e, boolean handwritten) {
         String state = e.getSQLState() == null ? "" : e.getSQLState();
         ErrorCode code;
-        if (e instanceof SQLTimeoutException
-                || state.equals("57014")
-                || e.getErrorCode() == 3024
-                || e.getErrorCode() == 1969) {
+        if (isTimeout(e)) {
             code = ErrorCode.TARGET_DB_TIMEOUT;
+        } else if (handwritten && (state.startsWith("42") || state.startsWith("22") || state.equals("HY000"))) {
+            code = ErrorCode.SQL_FAILED;
         } else if (state.startsWith("42")) {
             // 表や列が無い。取り込んだ後に、構造が変わっている
             code = ErrorCode.TARGET_DB_MISMATCH;
         } else {
             code = ErrorCode.TARGET_DB_UNAVAILABLE;
         }
-        // 例外の文言には値が入ることがあるため、出さない
-        log.warn("対象DB の読み取りに失敗しました: 接続 {} SQLState {} 番号 {}", connectionId, state, e.getErrorCode());
+        log.warn("対象DB の操作に失敗しました: 接続 {} SQLState {} 番号 {}", connectionId, state, e.getErrorCode());
         return new ApiException(code);
+    }
+
+    private static boolean isTimeout(SQLException e) {
+        return e instanceof SQLTimeoutException
+                || TIMEOUT_STATES.contains(String.valueOf(e.getSQLState()))
+                || TIMEOUT_CODES.contains(e.getErrorCode());
     }
 }

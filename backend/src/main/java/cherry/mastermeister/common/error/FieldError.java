@@ -28,6 +28,13 @@ public record FieldError(String field, String reason) {
     public static final String DUPLICATE = "DUPLICATE";
     public static final String NOT_ALLOWED = "NOT_ALLOWED";
     public static final String OUT_OF_RANGE = "OUT_OF_RANGE";
+    public static final String TOO_MANY_DIGITS = "TOO_MANY_DIGITS";
+    /** 選択肢に無い */
+    public static final String NOT_A_CHOICE = "NOT_A_CHOICE";
+    /** 決められた形（正規表現）に合わない */
+    public static final String PATTERN_MISMATCH = "PATTERN_MISMATCH";
+    /** NULL にできない */
+    public static final String NOT_NULL = "NOT_NULL";
     /** 書き方が正しくなく、読めない */
     public static final String MALFORMED = "MALFORMED";
     /** 知らない項目 */

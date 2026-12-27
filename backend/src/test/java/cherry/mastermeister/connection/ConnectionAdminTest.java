@@ -144,6 +144,7 @@ class ConnectionAdminTest extends ApiTest {
                 null,
                 new AppProperties.Credential(keys, null),
                 new AppProperties.Target(Duration.ofSeconds(1), 1),
+                new AppProperties.Records(1),
                 new AppProperties.Audit(1)));
     }
 }

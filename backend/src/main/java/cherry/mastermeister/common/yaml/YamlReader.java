@@ -183,6 +183,56 @@ public final class YamlReader {
             return value == null ? null : Boolean.valueOf(value);
         }
 
+        /** 整数。書いていなければ null */
+        public Integer integer(String name) {
+            String value = text(name);
+            if (value == null) {
+                return null;
+            }
+            if (!value.matches("-?[0-9]{1,9}")) {
+                problem(name, FieldError.INVALID_VALUE);
+                return null;
+            }
+            return Integer.valueOf(value);
+        }
+
+        /** 書いてある値が、名前と値の対応か */
+        public boolean isEntry(String name) {
+            return values.get(name) instanceof MappingNode;
+        }
+
+        /** 中に入れた対応1つ。書いていなければ null */
+        public Entry entry(String name, String... allowed) {
+            Node value = values.get(name);
+            if (value == null) {
+                return null;
+            }
+            if (value instanceof MappingNode mapping) {
+                return new Entry(child(name), mapping, allowed);
+            }
+            problem(name, FieldError.INVALID_VALUE);
+            return null;
+        }
+
+        /** 文字の並び。書いていなければ空 */
+        public List<String> texts(String name) {
+            Node value = values.get(name);
+            if (value == null) {
+                return List.of();
+            }
+            if (value instanceof SequenceNode sequence
+                    && sequence.getValue().stream()
+                            .allMatch(item -> item instanceof ScalarNode scalar
+                                    && !Tag.NULL.equals(scalar.getTag())
+                                    && !scalar.getValue().isEmpty())) {
+                return sequence.getValue().stream()
+                        .map(item -> ((ScalarNode) item).getValue())
+                        .toList();
+            }
+            problem(name, FieldError.INVALID_VALUE);
+            return List.of();
+        }
+
         /** 対応の並び。書いていなければ空 */
         public List<Entry> entries(String name, String... allowed) {
             Node value = values.get(name);

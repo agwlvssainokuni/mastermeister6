@@ -79,6 +79,7 @@ public abstract class ApiTest {
     private static final List<String> TABLES = List.of(
             "audit_events",
             "permissions",
+            "table_customizations",
             "user_group_members",
             "user_groups",
             "meta_constraints",

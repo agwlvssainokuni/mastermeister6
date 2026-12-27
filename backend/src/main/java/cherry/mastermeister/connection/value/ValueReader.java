@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package cherry.mastermeister.record;
+package cherry.mastermeister.connection.value;
 
 import cherry.mastermeister.connection.ValueType;
 import cherry.mastermeister.connection.dialect.Dialect;
@@ -31,7 +31,7 @@ import java.time.temporal.ChronoField;
 import java.util.function.Function;
 
 /** 対象DB の値を、やり取りする文字の形に直す（REC-004）。 */
-final class ValueReader {
+public final class ValueReader {
 
     private static final DateTimeFormatter TIME = new DateTimeFormatterBuilder()
             .appendPattern("HH:mm:ss")
@@ -46,12 +46,12 @@ final class ValueReader {
     private ValueReader() {}
 
     /** SELECT に書く式。バイナリは値を読まない。 */
-    static String expression(Dialect dialect, String column, ValueType type) {
+    public static String expression(Dialect dialect, String column, ValueType type) {
         String quoted = dialect.quote(column);
         return type == ValueType.BINARY ? "CASE WHEN " + quoted + " IS NULL THEN 0 ELSE 1 END" : quoted;
     }
 
-    static String read(Dialect dialect, ResultSet rs, int index, ValueType type) throws SQLException {
+    public static String read(Dialect dialect, ResultSet rs, int index, ValueType type) throws SQLException {
         return switch (type) {
             case STRING, UUID, OTHER -> rs.getString(index);
             case INTEGER -> {

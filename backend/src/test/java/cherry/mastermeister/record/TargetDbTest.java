@@ -85,6 +85,13 @@ abstract class TargetDbTest extends ApiTest {
                 Map.of("schema", schema, "table", table));
     }
 
+    private MvcTestResult structure(String schema, String table) {
+        return post(
+                "/api/connections/" + connectionId + "/tables/structure",
+                user,
+                Map.of("schema", schema, "table", table));
+    }
+
     @Test
     void 接続を試すと_つながらない理由が分かる() {
         MvcTestResult ok = post("/api/admin/connections/test", admin, Map.of("settings", target.settings("試す")));
@@ -232,11 +239,11 @@ abstract class TargetDbTest extends ApiTest {
         List<String> ascending = new ArrayList<>(List.of("1", "3"));
         ascending.add(null);
         assertThat(value(
-                        search("orders", Map.of("sort", List.of(Map.of("column", "order", "direction", "ASC")))),
+                        search("orders", Map.of("sort", List.of(Map.of("column", "order", "descending", false)))),
                         "$.items[*].values.order"))
                 .isEqualTo(ascending);
         assertThat(value(
-                        search("orders", Map.of("sort", List.of(Map.of("column", "order", "direction", "DESC")))),
+                        search("orders", Map.of("sort", List.of(Map.of("column", "order", "descending", true)))),
                         "$.items[*].values.order"))
                 .isEqualTo(ascending.reversed());
 
@@ -297,23 +304,23 @@ abstract class TargetDbTest extends ApiTest {
         importSchema();
         grant("PRIMARY", "READ", "sales");
 
-        MvcTestResult notes = definition("sales", "item_notes");
+        MvcTestResult notes = structure("sales", "item_notes");
         assertThat(value(notes, "$.primaryKey")).isEqualTo(List.of("note_id"));
         assertThat(value(notes, "$.foreignKeys[0].columns")).isEqualTo(List.of("ord", "line"));
         assertThat(value(notes, "$.foreignKeys[0].refTable")).isEqualTo("order_items");
         assertThat(value(notes, "$.foreignKeys[0].refColumns")).isEqualTo(List.of("order_id", "line_no"));
-        assertThat(value(definition("sales", "customers"), "$.uniques[*].columns"))
+        assertThat(value(structure("sales", "customers"), "$.uniques[*].columns"))
                 .isEqualTo(List.of(List.of("name", "city")));
 
         // 参照先の列が見えなければ、外部キーごと見せない
         grant("PRIMARY", "NONE", "sales", "order_items", "line_no");
-        assertThat(value(definition("sales", "item_notes"), "$.foreignKeys")).isEqualTo(List.of());
-        MvcTestResult items = definition("sales", "order_items");
+        assertThat(value(structure("sales", "item_notes"), "$.foreignKeys")).isEqualTo(List.of());
+        MvcTestResult items = structure("sales", "order_items");
         assertThat(value(items, "$.primaryKey")).isEqualTo(List.of());
         assertThat(value(items, "$.columns[*].primaryKey")).isEqualTo(List.of(false, false));
         assertThat(value(items, "$.foreignKeys[*].refTable")).isEqualTo(List.of("orders"));
         grant("PRIMARY", "NONE", "sales", "customers", "city");
-        assertThat(value(definition("sales", "customers"), "$.uniques")).isEqualTo(List.of());
+        assertThat(value(structure("sales", "customers"), "$.uniques")).isEqualTo(List.of());
     }
 
     @Test
@@ -376,5 +383,425 @@ abstract class TargetDbTest extends ApiTest {
         assertThat(result).hasStatus(409);
         assertThat(value(result, "$.code")).isEqualTo("TARGET_DB_MISMATCH");
         assertThat(body(result)).doesNotContain("gone");
+    }
+
+    // ---- 絞り込み（REC-010〜013）
+
+    private List<String> ids(Map<String, Object> options) {
+        MvcTestResult result = search("orders", options);
+        assertThat(result).as(body(result)).hasStatusOk();
+        return read(result, "$.items[*].values.id");
+    }
+
+    private Map<String, Object> condition(String column, String operator, String... values) {
+        return Map.of("conditions", List.of(Map.of("column", column, "operator", operator, "values", List.of(values))));
+    }
+
+    @Test
+    void 条件の部品で絞り込める() {
+        importSchema();
+        grant("PRIMARY", "READ", "sales");
+
+        assertThat(ids(condition("status", "EQ", "NEW"))).isEqualTo(List.of("1", "3"));
+        assertThat(ids(condition("status", "NE", "NEW"))).isEqualTo(List.of("2"));
+        assertThat(ids(condition("amount", "GE", "500"))).isEqualTo(List.of("1", "2"));
+        assertThat(ids(condition("amount", "LT", "500.00"))).isEqualTo(List.of("3"));
+        assertThat(ids(condition("id", "BETWEEN", "2", "3"))).isEqualTo(List.of("2", "3"));
+        assertThat(ids(condition("id", "IN", "1", "3", "9"))).isEqualTo(List.of("1", "3"));
+        assertThat(ids(condition("order", "IS_NULL"))).isEqualTo(List.of("2"));
+        assertThat(ids(condition("order", "NE", "3"))).as("空の行も出る").isEqualTo(List.of("2", "3"));
+        assertThat(ids(condition("note", "CONTAINS", "前"))).isEqualTo(List.of("3"));
+        assertThat(ids(condition("note", "NOT_CONTAINS", "前"))).isEqualTo(List.of("1", "2"));
+        assertThat(ids(condition("note", "EQ", ""))).isEqualTo(List.of("2"));
+        assertThat(ids(condition("customer_code", "STARTS_WITH", "C00"))).hasSize(3);
+        // % と _ は、そのままの文字として探す
+        assertThat(ids(condition("customer_code", "CONTAINS", "C%"))).isEmpty();
+        assertThat(ids(condition("customer_code", "ENDS_WITH", "_01"))).isEmpty();
+
+        MvcTestResult typed = search("typed", condition("dtz", "EQ", "2026-12-27T00:30:00.123456Z"));
+        assertThat(value(typed, "$.total")).isEqualTo(1);
+        for (var item : Map.of(
+                        "flag", "true",
+                        "d", "2026-12-27",
+                        "t", "09:30:00",
+                        "dt", "2026-12-27T09:30:00.123456",
+                        "big", "9223372036854775807",
+                        "dec", "123456789012345.12345",
+                        "uid", "0b0c0d0e-0000-4000-8000-0000000000ff")
+                .entrySet()) {
+            assertThat(value(search("typed", condition(item.getKey(), "EQ", item.getValue())), "$.total"))
+                    .as(item.getKey())
+                    .isEqualTo(1);
+        }
+        assertThat(value(search("typed", condition("bin", "IS_NOT_NULL")), "$.total"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void 正しくない条件は_どの条件かを示して断る() {
+        importSchema();
+        grant("PRIMARY", "READ", "sales");
+        grant("PRIMARY", "NONE", "sales", "orders", "note");
+
+        MvcTestResult result = search(
+                "orders",
+                Map.of(
+                        "conditions",
+                        List.of(
+                                Map.of("column", "status", "operator", "EQ", "values", List.of("NEW")),
+                                Map.of("column", "amount", "operator", "EQ", "values", List.of("abc")),
+                                Map.of("column", "note", "operator", "IS_NULL", "values", List.of()),
+                                Map.of("column", "amount", "operator", "CONTAINS", "values", List.of("1")),
+                                Map.of("column", "id", "operator", "BETWEEN", "values", List.of("1")))));
+
+        assertThat(result).hasStatus(400);
+        assertThat(value(result, "$.fieldErrors[*].field"))
+                .isEqualTo(List.of(
+                        "conditions[1].values",
+                        "conditions[2].column",
+                        "conditions[3].operator",
+                        "conditions[4].values"));
+    }
+
+    @Test
+    void 手入力の条件と並びが使える() {
+        importSchema();
+        grant("PRIMARY", "READ", "sales");
+        grant("PRIMARY", "NONE", "sales", "orders", "amount");
+
+        assertThat(ids(Map.of("where", "status = 'NEW' AND (\"order\" IN (1, 2) OR note LIKE '%前%')")))
+                .isEqualTo(List.of("3"));
+        assertThat(ids(Map.of("where", "note = 'x'' OR ''1''=''1'"))).isEmpty();
+        assertThat(ids(Map.of("where", "note = '\\'''"))).isEmpty();
+        assertThat(ids(Map.of("orderBy", "status, id DESC"))).isEqualTo(List.of("2", "3", "1"));
+        Map<String, Object> both = new HashMap<>(condition("status", "EQ", "NEW"));
+        both.put("where", "id > 1 OR id < 0");
+        assertThat(ids(both)).isEqualTo(List.of("3"));
+
+        MvcTestResult hidden = search("orders", Map.of("where", "amount > 100"));
+        MvcTestResult missing = search("orders", Map.of("where", "no_such > 100"));
+        assertThat(hidden).hasStatus(400);
+        assertThat(value(hidden, "$.code")).isEqualTo("SQL_REJECTED");
+        assertThat(value(hidden, "$.reason")).isEqualTo("UNKNOWN_COLUMN");
+        assertThat(value(hidden, "$.detail")).isEqualTo(value(missing, "$.detail"));
+        assertThat(value(search("orders", Map.of("where", "id IN (SELECT 1)")), "$.reason"))
+                .isEqualTo("SUBQUERY");
+        assertThat(search("orders", Map.of("orderBy", "id; DROP TABLE x"))).hasStatus(400);
+    }
+
+    // ---- 1行の取得と、反映（REC-005・REC-020〜024）
+
+    private MvcTestResult apply(String table, List<Map<String, Object>> changes) {
+        return apply(table, changes, value(definition("sales", table), "$.version"));
+    }
+
+    private MvcTestResult apply(String table, List<Map<String, Object>> changes, Object version) {
+        return post(
+                "/api/connections/" + connectionId + "/records/apply",
+                user,
+                Map.of("schema", "sales", "table", table, "definitionVersion", version, "changes", changes));
+    }
+
+    private MvcTestResult getRow(String table, Map<String, String> key) {
+        return post(
+                "/api/connections/" + connectionId + "/records/get",
+                user,
+                Map.of("schema", "sales", "table", table, "key", key));
+    }
+
+    /** 今の行を読んで、その版を付けた変更を作る */
+    private Map<String, Object> change(String operation, String table, Map<String, String> key, Map<String, ?> values) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("operation", operation);
+        if (!operation.equals("CREATE")) {
+            result.put("key", key);
+            result.put("rowVersion", value(getRow(table, key), "$.rowVersion"));
+        }
+        result.put("values", values);
+        return result;
+    }
+
+    private static Map<String, String> nullable(String name, String value) {
+        Map<String, String> result = new HashMap<>();
+        result.put(name, value);
+        return result;
+    }
+
+    /** 編集のテストは、共有している見本を壊さないよう、自分用の表で行う */
+    private void withEditTables(Runnable test) {
+        boolean backtick = target.type().dialect().catalogIsSchema();
+        String id = backtick ? "BIGINT AUTO_INCREMENT" : "BIGINT GENERATED BY DEFAULT AS IDENTITY";
+        target.execute(
+                "CREATE TABLE \"sales\".\"e_parent\" (\"code\" VARCHAR(10) NOT NULL PRIMARY KEY, \"name\" VARCHAR(20))",
+                "CREATE TABLE \"sales\".\"e_child\" (\"id\" " + id + " PRIMARY KEY, \"parent\" VARCHAR(10) NOT NULL,"
+                        + " \"email\" VARCHAR(50), \"qty\" INT DEFAULT 7 NOT NULL, \"amount\" DECIMAL(8, 2),"
+                        + " CONSTRAINT \"uq_child_email\" UNIQUE (\"email\"),"
+                        + " CONSTRAINT \"ck_child_qty\" CHECK (\"qty\" >= 0),"
+                        + " CONSTRAINT \"fk_child_parent\" FOREIGN KEY (\"parent\") REFERENCES \"sales\".\"e_parent\" (\"code\"))",
+                "INSERT INTO \"sales\".\"e_parent\" VALUES ('P1', '親1')",
+                "INSERT INTO \"sales\".\"e_parent\" VALUES ('P2', '親2')",
+                "INSERT INTO \"sales\".\"e_child\" (\"parent\", \"email\", \"qty\") VALUES ('P1', 'a@x', 1)",
+                "INSERT INTO \"sales\".\"e_child\" (\"parent\", \"email\", \"qty\") VALUES ('P1', 'b@x', 2)");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("CREATE", "ALLOW", "sales");
+            grant("DELETE", "ALLOW", "sales");
+            test.run();
+        } finally {
+            target.execute("DROP TABLE \"sales\".\"e_child\"", "DROP TABLE \"sales\".\"e_parent\"");
+        }
+    }
+
+    private String child(String column, String id) {
+        return target.queryString("SELECT \"" + column + "\" FROM \"sales\".\"e_child\" WHERE \"id\" = " + id);
+    }
+
+    private String childCount() {
+        return target.queryString("SELECT COUNT(*) FROM \"sales\".\"e_child\"");
+    }
+
+    @Test
+    void 追加と変更と削除を_まとめて反映できる() {
+        withEditTables(() -> {
+            MvcTestResult result = apply(
+                    "e_child",
+                    List.of(
+                            // 削除 → 変更 → 追加の順に行うため、消した行の値をすぐに使える
+                            change("CREATE", "e_child", null, Map.of("parent", "P2", "email", "b@x")),
+                            change("UPDATE", "e_child", Map.of("id", "1"), Map.of("amount", "12.5", "qty", "9")),
+                            change("DELETE", "e_child", Map.of("id", "2"), Map.of())));
+
+            assertThat(result).as(body(result)).hasStatusOk();
+            assertThat(body(result)).isEqualTo("{\"created\":1,\"updated\":1,\"deleted\":1}");
+            assertThat(child("amount", "1")).isEqualTo("12.50");
+            assertThat(child("qty", "1")).isEqualTo("9");
+            assertThat(childCount()).isEqualTo("2");
+            // 書いていない列には、DB の既定値が入る
+            assertThat(child("qty", "3")).isEqualTo("7");
+            String detail = auditEvents().getLast().getDetail();
+            assertThat(detail)
+                    .contains("\"created\":1", "{\"operation\":\"UPDATE\",\"key\":{\"id\":\"1\"},\"columns\":")
+                    .contains("{\"operation\":\"CREATE\",\"key\":{\"id\":\"3\"}")
+                    .doesNotContain("b@x", "12.5");
+        });
+    }
+
+    private void assertRejected(MvcTestResult result, int index, String column, String reason) {
+        assertThat(result).as(body(result)).hasStatus(409);
+        assertThat(value(result, "$.code")).isEqualTo("CHANGES_REJECTED");
+        assertThat(value(result, "$.rowErrors[*].index")).isEqualTo(List.of(index));
+        assertThat(value(result, "$.rowErrors[0].column")).isEqualTo(column);
+        assertThat(value(result, "$.rowErrors[0].reason")).isEqualTo(reason);
+    }
+
+    @Test
+    void 対象DB_が断ったら_どの行のどの列かを示し_何も変えない() {
+        withEditTables(() -> {
+            Map<String, Object> good = change("UPDATE", "e_child", Map.of("id", "1"), Map.of("qty", "5"));
+            assertRejected(
+                    apply(
+                            "e_child",
+                            List.of(good, change("UPDATE", "e_child", Map.of("id", "2"), Map.of("email", "a@x")))),
+                    1,
+                    "email",
+                    "DUPLICATE");
+            assertThat(child("qty", "1")).isEqualTo("1");
+            assertRejected(
+                    apply("e_child", List.of(change("CREATE", "e_child", null, Map.of("parent", "無い")))),
+                    0,
+                    "parent",
+                    "REFERENCE_NOT_FOUND");
+            assertRejected(
+                    apply("e_parent", List.of(change("DELETE", "e_parent", Map.of("code", "P1"), Map.of()))),
+                    0,
+                    null,
+                    "REFERENCED");
+            assertRejected(
+                    apply(
+                            "e_child",
+                            List.of(good, change("UPDATE", "e_child", Map.of("id", "2"), Map.of("qty", "-1")))),
+                    1,
+                    "qty"
+                                    .equals(value(
+                                            apply(
+                                                    "e_child",
+                                                    List.of(
+                                                            good,
+                                                            change(
+                                                                    "UPDATE",
+                                                                    "e_child",
+                                                                    Map.of("id", "2"),
+                                                                    Map.of("qty", "-1")))),
+                                            "$.rowErrors[0].column"))
+                            ? "qty"
+                            : null,
+                    "VALUE_REJECTED");
+            assertRejected(
+                    apply("e_parent", List.of(change("CREATE", "e_parent", null, Map.of("code", "P1")))),
+                    0,
+                    "code"
+                                    .equals(value(
+                                            apply(
+                                                    "e_parent",
+                                                    List.of(change("CREATE", "e_parent", null, Map.of("code", "P1")))),
+                                            "$.rowErrors[0].column"))
+                            ? "code"
+                            : null,
+                    "DUPLICATE");
+            assertThat(childCount()).isEqualTo("2");
+            assertThat(child("qty", "1")).isEqualTo("1");
+            assertThat(audits()).contains("RECORDS_APPLIED:FAILURE:CHANGES_REJECTED");
+            assertThat(audits()).doesNotContain("RECORDS_APPLIED:SUCCESS");
+        });
+    }
+
+    @Test
+    void 入力の誤りは_すべての行の分を返し_対象DB_には書かない() {
+        withEditTables(() -> {
+            Map<String, Object> nulled = change("UPDATE", "e_child", Map.of("id", "1"), nullable("parent", null));
+            Map<String, Object> other = change("UPDATE", "e_child", Map.of("id", "2"), Map.of("amount", "1234567.891"));
+            MvcTestResult result = apply(
+                    "e_child",
+                    List.of(nulled, other, change("CREATE", "e_child", null, Map.of("qty", "x", "no_such", "1"))));
+
+            assertThat(result).hasStatus(400);
+            assertThat(this.<List<Map<String, Object>>>read(result, "$.rowErrors").stream()
+                            .map(e -> e.get("index") + " " + e.get("column") + " " + e.get("reason")))
+                    .containsExactlyInAnyOrder(
+                            "0 parent NOT_NULL",
+                            "1 amount TOO_MANY_DIGITS",
+                            "2 qty INVALID_VALUE",
+                            "2 null NOT_ALLOWED",
+                            "2 parent REQUIRED");
+
+            Map<String, Object> primaryKey = change("UPDATE", "e_child", Map.of("id", "1"), Map.of("id", "9"));
+            assertThat(value(apply("e_child", List.of(primaryKey)), "$.rowErrors[0].reason"))
+                    .isEqualTo("NOT_ALLOWED");
+            Map<String, Object> badKey = new HashMap<>(other);
+            badKey.put("key", Map.of("id\" = 1 OR 1=1 --", "1"));
+            assertThat(apply("e_child", List.of(badKey))).hasStatus(400);
+            assertThat(apply("e_child", List.of(other, other))).hasStatus(400);
+            assertThat(apply("e_child", List.of())).hasStatus(400);
+            assertThat(childCount()).isEqualTo("2");
+        });
+    }
+
+    @Test
+    void ほかの人が先に変えた行は_今の値を返して止める() {
+        withEditTables(() -> {
+            Map<String, Object> mine = change("UPDATE", "e_child", Map.of("id", "1"), Map.of("qty", "5"));
+            Map<String, Object> deleted = change("DELETE", "e_child", Map.of("id", "2"), Map.of());
+            target.execute("UPDATE \"sales\".\"e_child\" SET \"amount\" = 3 WHERE \"id\" = 1");
+            target.execute("DELETE FROM \"sales\".\"e_child\" WHERE \"id\" = 2");
+
+            MvcTestResult result = apply("e_child", List.of(mine, deleted));
+
+            assertThat(result).hasStatus(409);
+            assertThat(value(result, "$.rowErrors[*].reason")).isEqualTo(List.of("ROW_CHANGED", "ROW_NOT_FOUND"));
+            assertThat(value(result, "$.rowErrors[0].current.values.amount")).isEqualTo("3.00");
+            assertThat(child("qty", "1")).isEqualTo("1");
+
+            // 今の版に付け替えれば、反映できる
+            Map<String, Object> again = new HashMap<>(mine);
+            again.put("rowVersion", value(result, "$.rowErrors[0].current.rowVersion"));
+            assertThat(apply("e_child", List.of(again))).hasStatusOk();
+            assertThat(child("qty", "1")).isEqualTo("5");
+            assertThat(child("amount", "1")).isEqualTo("3.00");
+        });
+    }
+
+    @Test
+    void 定義が変わっていたら_止める() {
+        withEditTables(() -> {
+            Object version = value(definition("sales", "e_child"), "$.version");
+            Map<String, Object> mine = change("UPDATE", "e_child", Map.of("id", "1"), Map.of("qty", "5"));
+            grant("PRIMARY", "READ", "sales", "e_child", "amount");
+
+            MvcTestResult result = apply("e_child", List.of(mine), version);
+
+            assertThat(result).hasStatus(409);
+            assertThat(value(result, "$.code")).isEqualTo("REVISION_CHANGED");
+            assertThat(child("qty", "1")).isEqualTo("1");
+            Map<String, Object> notAllowed = change("UPDATE", "e_child", Map.of("id", "1"), Map.of("amount", "5"));
+            assertThat(value(apply("e_child", List.of(notAllowed)), "$.rowErrors[0].reason"))
+                    .isEqualTo("NOT_ALLOWED");
+        });
+    }
+
+    @Test
+    void どの型も_読んだ値をそのまま書き戻せ_変えることもできる() {
+        importSchema();
+        grant("PRIMARY", "UPDATE", "sales");
+        Map<String, String> key = Map.of("id", "1");
+        MvcTestResult before = getRow("typed", key);
+        Map<String, String> values = new HashMap<>(this.<Map<String, String>>read(before, "$.values"));
+        values.keySet().removeAll(List.of("id", "bin"));
+        List<String> locked = read(definition("sales", "typed"), "$.columns[?(@.updateRestriction != null)].name");
+        values.keySet().removeAll(locked);
+        assertThat(values).hasSizeGreaterThanOrEqualTo(9);
+
+        MvcTestResult same = apply("typed", List.of(change("UPDATE", "typed", key, values)));
+
+        assertThat(same).as(body(same)).hasStatusOk();
+        assertThat(value(getRow("typed", key), "$.rowVersion")).isEqualTo(value(before, "$.rowVersion"));
+
+        Map<String, String> next = new HashMap<>(Map.of(
+                "big", "-9223372036854775808",
+                "dec", "-0.00001",
+                "dbl", "0.1",
+                "flag", "false",
+                "d", "1999-01-02",
+                "t", "23:59:58",
+                "dt", "2000-02-29T00:00:00.000001",
+                "dtz", "2001-12-31T15:00:00.5Z",
+                "uid", "ffffffff-0000-4000-8000-0000000000ff"));
+        assertThat(apply("typed", List.of(change("UPDATE", "typed", key, next))))
+                .hasStatusOk();
+        assertThat(this.<Map<String, String>>read(getRow("typed", key), "$.values"))
+                .containsAllEntriesOf(next);
+        Map<String, String> nulls = new HashMap<>();
+        next.keySet().forEach(name -> nulls.put(name, null));
+        assertThat(apply("typed", List.of(change("UPDATE", "typed", key, nulls))))
+                .hasStatusOk();
+        assertThat(this.<Map<String, String>>read(getRow("typed", key), "$.values")
+                        .get("dtz"))
+                .isNull();
+
+        // 共有の見本を元に戻す
+        assertThat(apply("typed", List.of(change("UPDATE", "typed", key, values))))
+                .hasStatusOk();
+        assertThat(value(getRow("typed", key), "$.rowVersion")).isEqualTo(value(before, "$.rowVersion"));
+    }
+
+    @Test
+    void 複合の主キーは狙った行だけを変え_主キーの無い表は断る() {
+        target.execute(
+                "INSERT INTO \"sales\".\"order_items\" VALUES (1, 1, 10)",
+                "INSERT INTO \"sales\".\"order_items\" VALUES (1, 2, 20)");
+        try {
+            importSchema();
+            grant("PRIMARY", "UPDATE", "sales");
+            grant("DELETE", "ALLOW", "sales");
+            Map<String, String> key = Map.of("order_id", "1", "line_no", "2");
+            assertThat(apply("order_items", List.of(change("UPDATE", "order_items", key, Map.of("quantity", "21")))))
+                    .hasStatusOk();
+            assertThat(target.queryString("SELECT SUM(\"quantity\") FROM \"sales\".\"order_items\""))
+                    .isEqualTo("31");
+            Map<String, Object> partial = new HashMap<>(change("DELETE", "order_items", key, Map.of()));
+            partial.put("key", Map.of("order_id", "1"));
+            assertThat(apply("order_items", List.of(partial))).hasStatus(400);
+            assertThat(target.queryString("SELECT COUNT(*) FROM \"sales\".\"order_items\""))
+                    .isEqualTo("2");
+
+            MvcTestResult noKey = apply(
+                    "no_key",
+                    List.of(Map.of(
+                            "operation", "DELETE", "key", Map.of("a", "1"), "rowVersion", "x", "values", Map.of())));
+            assertThat(noKey).hasStatus(400);
+            assertThat(value(noKey, "$.rowErrors[0].reason")).isEqualTo("NO_PRIMARY_KEY");
+        } finally {
+            target.execute("DELETE FROM \"sales\".\"order_items\"");
+        }
     }
 }

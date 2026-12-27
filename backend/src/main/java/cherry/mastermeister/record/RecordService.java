@@ -22,58 +22,54 @@ import cherry.mastermeister.common.config.AppProperties;
 import cherry.mastermeister.common.error.ApiException;
 import cherry.mastermeister.common.error.FieldError;
 import cherry.mastermeister.connection.TargetDatabases;
-import cherry.mastermeister.connection.ValueType;
 import cherry.mastermeister.connection.dialect.Dialect;
-import cherry.mastermeister.connection.schema.ColumnMeta;
-import cherry.mastermeister.permission.AccessService;
-import cherry.mastermeister.permission.AccessService.Access;
-import cherry.mastermeister.permission.TableAccess;
+import cherry.mastermeister.record.RecordTables.Target;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
-/** データの表示（REC-001〜003）。 */
+/** データの表示（REC-001〜005）。 */
 @Service
-public class RecordService {
+class RecordService {
 
     static final int DEFAULT_SIZE = 50;
     private static final Set<Integer> SIZES = Set.of(20, 50, 100, 200);
     private static final int MAX_PAGE = 1_000_000;
 
-    /** 一覧で返す文字の長さの上限。全文は1行の詳細で読む */
-    private static final int MAX_TEXT = 1000;
+    record Page(List<RecordRow> items, int page, int size, long total, String definitionVersion) {}
 
-    public record Sort(String column, boolean descending) {}
-
-    /** @param key 主キーの値。主キーで行を指せないテーブルでは null */
-    public record Row(Map<String, String> key, Map<String, String> values, List<String> truncated) {}
-
-    public record Page(List<Row> items, int page, int size, long total) {}
-
-    private final AccessService accessService;
+    private final RecordTables tables;
     private final TargetDatabases databases;
     private final AuditService audit;
     private final AppProperties properties;
 
-    RecordService(
-            AccessService accessService, TargetDatabases databases, AuditService audit, AppProperties properties) {
-        this.accessService = accessService;
+    RecordService(RecordTables tables, TargetDatabases databases, AuditService audit, AppProperties properties) {
+        this.tables = tables;
         this.databases = databases;
         this.audit = audit;
         this.properties = properties;
     }
 
-    public Page search(
-            long userId, long connectionId, String schema, String table, List<Sort> sorts, Integer page, Integer size) {
-        Access access = accessService.require(userId, connectionId);
-        TableAccess tableAccess = access.require(schema, table);
+    RecordDefinition definition(long userId, long connectionId, String schema, String table) {
+        return RecordDefinition.of(
+                tables.require(userId, connectionId, schema, table).table());
+    }
+
+    Page search(
+            long userId,
+            long connectionId,
+            String schema,
+            String table,
+            RecordQuery query,
+            Integer page,
+            Integer size) {
+        Target target = tables.require(userId, connectionId, schema, table);
         int pageNumber = page == null ? 1 : page;
         int pageSize = size == null ? DEFAULT_SIZE : size;
         if (pageNumber < 1 || pageNumber > MAX_PAGE) {
@@ -82,119 +78,81 @@ public class RecordService {
         if (!SIZES.contains(pageSize)) {
             throw ApiException.validation("size", FieldError.INVALID_VALUE);
         }
-        Dialect dialect = access.connection().getDbType().dialect();
-        List<ColumnMeta> columns = tableAccess.readableColumns();
-        String from = " FROM " + dialect.qualified(schema, table);
-        String order = orderBy(dialect, tableAccess, sorts);
+        Dialect dialect = target.dialect();
+        Sql from = new Sql()
+                .append(" FROM " + dialect.qualified(schema, table))
+                .append(query.whereClause(dialect, target.table()));
+        String order = query.orderByClause(dialect, target.table());
+        String version = RecordDefinition.of(target.table()).version();
         Page result;
         try {
-            result = databases.run(access.connection(), connection -> {
-                long total = count(connection, from);
+            result = databases.run(target.connection(), connection -> {
+                long total = count(connection, dialect, from);
                 long offset = (long) (pageNumber - 1) * pageSize;
-                List<Row> items = offset >= total
-                        ? List.of()
-                        : read(connection, dialect, tableAccess, columns, from + order, pageSize, offset);
-                return new Page(items, pageNumber, pageSize, total);
+                List<RecordRow> items =
+                        offset >= total ? List.of() : read(connection, target, from, order, pageSize, offset);
+                return new Page(items, pageNumber, pageSize, total, version);
             });
         } catch (SQLException e) {
-            throw TargetErrors.reading(connectionId, e);
+            throw TargetErrors.reading(connectionId, e, query.handwritten());
         }
         if (result.items().size() >= properties.audit().bulkAccessThreshold()) {
             audit.success(AuditEntry.of(AuditType.BULK_DATA_READ, userId)
                     .connection(connectionId)
-                    .target(schema + "." + table)
+                    .target(target.name())
                     .with("rows", result.items().size()));
         }
         return result;
     }
 
-    /** 指定した並びの後ろに主キーを足し、同じ値の行の順が変わらないようにする。 */
-    private static String orderBy(Dialect dialect, TableAccess access, List<Sort> sorts) {
-        Map<String, Boolean> keys = new LinkedHashMap<>();
-        for (Sort sort : sorts) {
-            ColumnMeta column = access.readableColumns().stream()
-                    .filter(c -> c.name().equals(sort.column()))
-                    .findFirst()
-                    .orElseThrow(() -> ApiException.validation("sort", FieldError.NOT_ALLOWED));
-            if (column.valueType() == ValueType.BINARY || column.valueType() == ValueType.OTHER) {
-                throw ApiException.validation("sort", FieldError.NOT_ALLOWED);
-            }
-            keys.putIfAbsent(column.name(), !sort.descending());
-        }
-        access.table().primaryKey().stream()
-                .filter(column -> column.valueType().isEditable())
-                .forEach(column -> keys.putIfAbsent(column.name(), true));
-        if (keys.isEmpty()) {
-            return "";
-        }
-        List<String> parts = new ArrayList<>();
-        keys.forEach((name, ascending) -> parts.add(dialect.orderBy(dialect.quote(name), ascending)));
-        return " ORDER BY " + String.join(", ", parts);
-    }
-
-    private long count(Connection connection, String from) throws SQLException {
-        try (PreparedStatement statement = prepare(connection, "SELECT COUNT(*)" + from);
-                ResultSet rs = statement.executeQuery()) {
-            rs.next();
-            return rs.getLong(1);
-        }
-    }
-
-    private List<Row> read(
-            Connection connection,
-            Dialect dialect,
-            TableAccess access,
-            List<ColumnMeta> columns,
-            String fromAndOrder,
-            int limit,
-            long offset)
-            throws SQLException {
-        String select = String.join(
-                ", ",
-                columns.stream()
-                        .map(column -> ValueReader.expression(dialect, column.name(), column.valueType()))
-                        .toList());
-        boolean hasKey = access.rowRestriction().isEmpty();
-        try (PreparedStatement statement =
-                prepare(connection, "SELECT " + select + fromAndOrder + " LIMIT ? OFFSET ?")) {
-            statement.setInt(1, limit);
-            statement.setLong(2, offset);
+    private long count(Connection connection, Dialect dialect, Sql from) throws SQLException {
+        try (PreparedStatement statement = prepare(connection, "SELECT COUNT(*)" + from.text())) {
+            from.bind(dialect, statement);
             try (ResultSet rs = statement.executeQuery()) {
-                List<Row> rows = new ArrayList<>();
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
+    private List<RecordRow> read(Connection connection, Target target, Sql from, String order, int limit, long offset)
+            throws SQLException {
+        Dialect dialect = target.dialect();
+        String sql = "SELECT " + RecordRow.select(dialect, target.table()) + from.text() + order + " LIMIT ? OFFSET ?";
+        try (PreparedStatement statement = prepare(connection, sql)) {
+            int next = from.bind(dialect, statement);
+            statement.setInt(next, limit);
+            statement.setLong(next + 1, offset);
+            try (ResultSet rs = statement.executeQuery()) {
+                List<RecordRow> rows = new ArrayList<>();
                 while (rs.next()) {
-                    rows.add(row(dialect, rs, access, columns, hasKey));
+                    rows.add(RecordRow.read(dialect, rs, target.table(), false));
                 }
                 return rows;
             }
         }
     }
 
-    private static Row row(Dialect dialect, ResultSet rs, TableAccess access, List<ColumnMeta> columns, boolean hasKey)
-            throws SQLException {
-        Map<String, String> full = new LinkedHashMap<>();
-        for (int i = 0; i < columns.size(); i++) {
-            full.put(
-                    columns.get(i).name(),
-                    ValueReader.read(dialect, rs, i + 1, columns.get(i).valueType()));
+    /** 主キーで1行の全文を返す（REC-005）。 */
+    RecordRow get(long userId, long connectionId, String schema, String table, Map<String, String> key) {
+        Target target = tables.require(userId, connectionId, schema, table);
+        if (target.table().rowRestriction() != null) {
+            throw ApiException.notFound();
         }
-        Map<String, String> key = null;
-        if (hasKey) {
-            key = new LinkedHashMap<>();
-            for (ColumnMeta column : access.table().primaryKey()) {
-                key.put(column.name(), full.get(column.name()));
-            }
+        List<FieldError> errors = new ArrayList<>();
+        RecordKey recordKey = RecordKey.parse(target.table(), key, errors);
+        if (!errors.isEmpty()) {
+            throw ApiException.validation(errors);
         }
-        List<String> truncated = new ArrayList<>();
-        Map<String, String> values = new LinkedHashMap<>();
-        full.forEach((name, value) -> {
-            if (value != null && value.length() > MAX_TEXT && value.codePointCount(0, value.length()) > MAX_TEXT) {
-                truncated.add(name);
-                values.put(name, value.substring(0, value.offsetByCodePoints(0, MAX_TEXT)));
-            } else {
-                values.put(name, value);
-            }
-        });
-        return new Row(key, values, truncated);
+        try {
+            return databases.run(
+                    target.connection(),
+                    connection -> recordKey
+                            .find(connection, target, false, properties.target().statementTimeout())
+                            .orElseThrow(ApiException::notFound));
+        } catch (SQLException e) {
+            throw TargetErrors.reading(connectionId, e, false);
+        }
     }
 
     private PreparedStatement prepare(Connection connection, String sql) throws SQLException {

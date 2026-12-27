@@ -29,7 +29,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("mm")
 public record AppProperties(
-        String baseUrl, Auth auth, Account account, Mail mail, Credential credential, Target target, Audit audit) {
+        String baseUrl,
+        Auth auth,
+        Account account,
+        Mail mail,
+        Credential credential,
+        Target target,
+        Records records,
+        Audit audit) {
 
     public AppProperties {
         require(baseUrl != null && baseUrl.matches("https?://[^\\s?#@]+"), "MM_BASE_URL は http か https の URL にしてください");
@@ -162,6 +169,14 @@ public record AppProperties(
                     statementTimeout != null && statementTimeout.toSeconds() >= 1,
                     "MM_TARGET_STATEMENT_TIMEOUT は 1 秒以上にしてください");
             require(poolSize >= 1, "MM_TARGET_POOL_SIZE は 1 以上にしてください");
+        }
+    }
+
+    /** @param maxChanges 1回で反映できる変更の数 */
+    public record Records(int maxChanges) {
+
+        public Records {
+            require(maxChanges >= 1 && maxChanges <= 10_000, "MM_RECORDS_MAX_CHANGES は 1〜10000 にしてください");
         }
     }
 

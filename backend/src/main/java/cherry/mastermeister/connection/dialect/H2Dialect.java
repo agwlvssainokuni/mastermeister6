@@ -18,6 +18,7 @@ package cherry.mastermeister.connection.dialect;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -74,6 +75,16 @@ public class H2Dialect implements Dialect {
     @Override
     public void switchSchema(Connection connection, String schema) throws SQLException {
         connection.setSchema(schema);
+    }
+
+    @Override
+    public Optional<WriteFailure> classifyWriteFailure(SQLException e) {
+        return switch (e.getErrorCode()) {
+            case 23506 -> Optional.of(WriteFailure.REFERENCE_NOT_FOUND);
+            case 23503 -> Optional.of(WriteFailure.REFERENCED);
+            case 90096 -> Optional.of(WriteFailure.DENIED_BY_DATABASE);
+            default -> Dialect.super.classifyWriteFailure(e);
+        };
     }
 
     @Override

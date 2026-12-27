@@ -16,7 +16,10 @@
 package cherry.mastermeister.connection.dialect;
 
 import cherry.mastermeister.connection.ValueType;
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -24,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -78,6 +82,42 @@ public interface Dialect {
     /** 時点を表す列（{@code DATETIME_TZ}）を読む。 */
     default OffsetDateTime readInstant(ResultSet rs, int index) throws SQLException {
         return rs.getObject(index, OffsetDateTime.class);
+    }
+
+    /** 値をバインドする。value は {@code ValueParser} が返した、NULL でない値。 */
+    default void bind(PreparedStatement statement, int index, Object value) throws SQLException {
+        switch (value) {
+            case String text -> statement.setString(index, text);
+            case BigInteger integer -> statement.setBigDecimal(index, new BigDecimal(integer));
+            case BigDecimal decimal -> statement.setBigDecimal(index, decimal);
+            case Boolean bool -> statement.setBoolean(index, bool);
+            // 日付と時刻・UUID
+            default -> statement.setObject(index, value);
+        }
+    }
+
+    /** 文字の値を SQL に直接書くときの形。利用者が書いた条件（REC-013）だけで使う。 */
+    default String stringLiteral(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    /** {@code LIKE} の左に置く式。文字の型でないもの（PostgreSQL の列挙型など）は、文字に直す。 */
+    default String likeOperand(String quotedColumn, String typeName) {
+        return quotedColumn;
+    }
+
+    /** 書き込みを断られた理由。値や構造のせいでなければ空。 */
+    default Optional<WriteFailure> classifyWriteFailure(SQLException e) {
+        String state = sqlState(e);
+        return switch (state) {
+            case "23505" -> Optional.of(WriteFailure.DUPLICATE);
+            case "23502" -> Optional.of(WriteFailure.NOT_NULL);
+            case "42501" -> Optional.of(WriteFailure.DENIED_BY_DATABASE);
+            default ->
+                state.startsWith("22") || state.startsWith("23") || state.equals("45000")
+                        ? Optional.of(WriteFailure.VALUE_REJECTED)
+                        : Optional.empty();
+        };
     }
 
     /** {@code DatabaseMetaData} の型から分類を決める。 */

@@ -17,14 +17,19 @@ package cherry.mastermeister.connection.schema;
 
 import java.util.List;
 
-/** 取込の結果（CON-020）。名前は {@code スキーマ.テーブル} か {@code スキーマ.テーブル.列}。 */
+/**
+ * 取込の結果（CON-020）。名前は {@code スキーマ.テーブル} か {@code スキーマ.テーブル.列}。
+ *
+ * @param removedCustomizations 対象が無くなって消した、カスタマイズ定義の件数
+ */
 public record ImportResult(
         List<SchemaResult> schemas,
         int tables,
         int columns,
         List<String> added,
         List<String> changed,
-        List<String> removed) {
+        List<String> removed,
+        int removedCustomizations) {
 
     /** @param error 失敗の区分。成功なら null */
     public record SchemaResult(String schema, String error) {}

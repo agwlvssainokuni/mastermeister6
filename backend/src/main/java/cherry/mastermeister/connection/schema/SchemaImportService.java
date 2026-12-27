@@ -53,6 +53,7 @@ public class SchemaImportService {
     private final CacheRevision cacheRevision;
     private final AuditService audit;
     private final TransactionTemplate transaction;
+    private final List<SchemaImportListener> listeners;
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
 
     SchemaImportService(
@@ -61,12 +62,14 @@ public class SchemaImportService {
             SchemaStore store,
             CacheRevision cacheRevision,
             AuditService audit,
+            List<SchemaImportListener> listeners,
             PlatformTransactionManager transactionManager) {
         this.connections = connections;
         this.databases = databases;
         this.store = store;
         this.cacheRevision = cacheRevision;
         this.audit = audit;
+        this.listeners = List.copyOf(listeners);
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -150,6 +153,10 @@ public class SchemaImportService {
             diff.compare(before.stream().filter(t -> t.schema().equals(schema)).toList(), tables);
         });
         connections.imported(connectionId);
+        SchemaCatalog catalog = new SchemaCatalog(store.load(connectionId));
+        int removedCustomizations = listeners.stream()
+                .mapToInt(listener -> listener.imported(connectionId, catalog))
+                .sum();
         return new ImportResult(
                 List.copyOf(results.values()),
                 found.values().stream().mapToInt(List::size).sum(),
@@ -159,7 +166,8 @@ public class SchemaImportService {
                         .sum(),
                 List.copyOf(diff.added),
                 List.copyOf(diff.changed),
-                List.copyOf(diff.removed));
+                List.copyOf(diff.removed),
+                removedCustomizations);
     }
 
     private static final class Diff {

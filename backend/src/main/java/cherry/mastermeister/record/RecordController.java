@@ -16,13 +16,15 @@
 package cherry.mastermeister.record;
 
 import cherry.mastermeister.auth.LoginUser;
-import cherry.mastermeister.connection.ValueType;
-import cherry.mastermeister.connection.schema.ColumnMeta;
 import cherry.mastermeister.permission.AccessService;
 import cherry.mastermeister.permission.TableAccess;
-import cherry.mastermeister.permission.TableAccess.Restriction;
+import cherry.mastermeister.record.RecordApplyService.Applied;
+import cherry.mastermeister.record.RecordApplyService.ApplyRequest;
+import cherry.mastermeister.record.RecordTable.RecordColumn;
+import cherry.mastermeister.record.customization.Customizations;
+import cherry.mastermeister.record.customization.Label;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 接続・テーブル・行の一覧の API。名前は URL でなく本文で受け取る（COM-001）。 */
+/** 接続・テーブル・行の API。名前は URL でなく本文で受け取る（COM-001）。 */
 @RestController
 @RequestMapping("/api/connections")
 class RecordController {
@@ -41,6 +43,7 @@ class RecordController {
     record TableSummary(
             String schema,
             String name,
+            Label label,
             String remarks,
             boolean view,
             boolean canCreate,
@@ -49,10 +52,9 @@ class RecordController {
 
     record TableRequest(String schema, String table) {}
 
-    record ColumnView(
+    record StructureColumn(
             String name,
             String typeName,
-            ValueType valueType,
             Integer maxLength,
             Integer precision,
             Integer scale,
@@ -60,37 +62,49 @@ class RecordController {
             String defaultValue,
             boolean autoNumber,
             boolean primaryKey,
-            String remarks,
-            Restriction updateRestriction,
-            Restriction insertRestriction) {}
-
-    record TableDefinition(
-            String schema,
-            String name,
-            String remarks,
-            boolean view,
-            Restriction createRestriction,
-            Restriction deleteRestriction,
-            List<ColumnView> columns,
-            List<String> primaryKey,
-            List<UniqueView> uniques,
-            List<ForeignKeyView> foreignKeys) {}
+            String remarks) {}
 
     record UniqueView(String name, List<String> columns) {}
 
     record ForeignKeyView(
             String name, List<String> columns, String refSchema, String refTable, List<String> refColumns) {}
 
-    record SortRequest(String column, String direction) {}
+    record Structure(
+            String schema,
+            String name,
+            String remarks,
+            boolean view,
+            List<StructureColumn> columns,
+            List<String> primaryKey,
+            List<UniqueView> uniques,
+            List<ForeignKeyView> foreignKeys) {}
 
-    record SearchRequest(String schema, String table, List<SortRequest> sort, Integer page, Integer size) {}
+    record SearchRequest(
+            String schema,
+            String table,
+            List<RecordQuery.Condition> conditions,
+            String where,
+            List<RecordQuery.Sort> sort,
+            String orderBy,
+            Integer page,
+            Integer size) {}
+
+    record GetRequest(String schema, String table, Map<String, String> key) {}
 
     private final AccessService accessService;
+    private final Customizations customizations;
     private final RecordService records;
+    private final RecordApplyService applyService;
 
-    RecordController(AccessService accessService, RecordService records) {
+    RecordController(
+            AccessService accessService,
+            Customizations customizations,
+            RecordService records,
+            RecordApplyService applyService) {
         this.accessService = accessService;
+        this.customizations = customizations;
         this.records = records;
+        this.applyService = applyService;
     }
 
     @GetMapping
@@ -107,35 +121,50 @@ class RecordController {
 
     @PostMapping("/{connectionId}/tables")
     List<TableSummary> tables(@PathVariable long connectionId, @AuthenticationPrincipal LoginUser user) {
+        var custom = customizations.get(connectionId);
         return accessService.require(user.id(), connectionId).tables().tables().stream()
-                .map(access -> new TableSummary(
-                        access.table().schema(),
-                        access.table().name(),
-                        access.table().remarks(),
-                        access.table().view(),
-                        access.createRestriction().isEmpty(),
-                        access.readableColumns().stream()
-                                .anyMatch(column ->
-                                        access.updateRestriction(column).isEmpty()),
-                        access.deleteRestriction().isEmpty()))
+                .map(access -> summary(new RecordTable(
+                        access,
+                        custom.table(access.table().schema(), access.table().name()))))
                 .toList();
     }
 
-    @PostMapping("/{connectionId}/tables/definition")
-    TableDefinition definition(
+    private static TableSummary summary(RecordTable table) {
+        return new TableSummary(
+                table.table().schema(),
+                table.table().name(),
+                table.custom().label(),
+                table.table().remarks(),
+                table.table().view(),
+                table.createRestriction() == null,
+                table.columns().stream().map(RecordColumn::update).anyMatch(java.util.Objects::isNull),
+                table.deleteRestriction() == null);
+    }
+
+    /** 取り込んだ構造（CON-024）。カスタマイズ定義は重ねない。 */
+    @PostMapping("/{connectionId}/tables/structure")
+    Structure structure(
             @PathVariable long connectionId, @RequestBody TableRequest body, @AuthenticationPrincipal LoginUser user) {
         AccessService.Access connection = accessService.require(user.id(), connectionId);
         TableAccess access = connection.require(body.schema(), body.table());
         List<String> primaryKey = access.visiblePrimaryKey();
-        return new TableDefinition(
+        return new Structure(
                 access.table().schema(),
                 access.table().name(),
                 access.table().remarks(),
                 access.table().view(),
-                orNull(access.createRestriction()),
-                orNull(access.deleteRestriction()),
                 access.readableColumns().stream()
-                        .map(column -> view(access, column, primaryKey.contains(column.name())))
+                        .map(c -> new StructureColumn(
+                                c.name(),
+                                c.typeName(),
+                                c.maxLength(),
+                                c.precision(),
+                                c.scale(),
+                                c.nullable(),
+                                c.defaultValue(),
+                                c.autoNumber(),
+                                primaryKey.contains(c.name()),
+                                c.remarks()))
                         .toList(),
                 primaryKey,
                 access.visibleUniques().stream()
@@ -147,35 +176,29 @@ class RecordController {
                         .toList());
     }
 
-    private static ColumnView view(TableAccess access, ColumnMeta c, boolean primaryKey) {
-        return new ColumnView(
-                c.name(),
-                c.typeName(),
-                c.valueType(),
-                c.maxLength(),
-                c.precision(),
-                c.scale(),
-                c.nullable(),
-                c.defaultValue(),
-                c.autoNumber(),
-                primaryKey,
-                c.remarks(),
-                orNull(access.updateRestriction(c)),
-                orNull(access.insertRestriction(c)));
-    }
-
-    private static Restriction orNull(Optional<Restriction> restriction) {
-        return restriction.orElse(null);
+    /** 一覧と編集のための定義（REC-002）。カスタマイズ定義を重ねたもの。 */
+    @PostMapping("/{connectionId}/tables/definition")
+    RecordDefinition definition(
+            @PathVariable long connectionId, @RequestBody TableRequest body, @AuthenticationPrincipal LoginUser user) {
+        return records.definition(user.id(), connectionId, body.schema(), body.table());
     }
 
     @PostMapping("/{connectionId}/records/search")
     RecordService.Page search(
             @PathVariable long connectionId, @RequestBody SearchRequest body, @AuthenticationPrincipal LoginUser user) {
-        List<RecordService.Sort> sorts = body.sort() == null
-                ? List.of()
-                : body.sort().stream()
-                        .map(sort -> new RecordService.Sort(sort.column(), "DESC".equals(sort.direction())))
-                        .toList();
-        return records.search(user.id(), connectionId, body.schema(), body.table(), sorts, body.page(), body.size());
+        RecordQuery query = new RecordQuery(body.conditions(), body.where(), body.sort(), body.orderBy());
+        return records.search(user.id(), connectionId, body.schema(), body.table(), query, body.page(), body.size());
+    }
+
+    @PostMapping("/{connectionId}/records/get")
+    RecordRow get(
+            @PathVariable long connectionId, @RequestBody GetRequest body, @AuthenticationPrincipal LoginUser user) {
+        return records.get(user.id(), connectionId, body.schema(), body.table(), body.key());
+    }
+
+    @PostMapping("/{connectionId}/records/apply")
+    Applied apply(
+            @PathVariable long connectionId, @RequestBody ApplyRequest body, @AuthenticationPrincipal LoginUser user) {
+        return applyService.apply(user.id(), connectionId, body);
     }
 }

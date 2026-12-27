@@ -104,5 +104,7 @@ mm:
   target:
     statement-timeout: ${MM_TARGET_STATEMENT_TIMEOUT:30s}
     pool-size: ${MM_TARGET_POOL_SIZE:5}
+  records:
+    max-changes: ${MM_RECORDS_MAX_CHANGES:1000}
   audit:
     bulk-access-threshold: ${MM_BULK_ACCESS_THRESHOLD:100}
