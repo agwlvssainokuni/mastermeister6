@@ -60,10 +60,12 @@ management:
     health:
       show-details: never
       show-components: never
-  # 外への送り出しは、段11 で MM_OTLP_ENDPOINT を設定したときだけ有効にする（PLT-032）
+  # 外への送り出しは、MM_OTLP_ENDPOINT を設定したときだけ有効になる（PLT-032。TelemetryEnvironment）
   tracing:
     export:
       enabled: false
+    sampling:
+      probability: 1.0
   logging:
     export:
       enabled: false
@@ -71,6 +73,10 @@ management:
     metrics:
       export:
         enabled: false
+  observations:
+    enable:
+      # フィルターごとの細かい記録で、トレースが読みにくくなる
+      spring.security: false
 
 mm:
   base-url: ${MM_BASE_URL:http://localhost:8080}

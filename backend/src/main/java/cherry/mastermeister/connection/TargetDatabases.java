@@ -21,6 +21,7 @@ import cherry.mastermeister.common.error.ErrorCode;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.pool.HikariPool;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -45,11 +46,20 @@ public class TargetDatabases {
     private final TargetConnectionRepository repository;
     private final CredentialCipher cipher;
     private final AppProperties.Target properties;
+    private final SqlObservations observations;
+    private final MeterRegistry meters;
 
-    TargetDatabases(TargetConnectionRepository repository, CredentialCipher cipher, AppProperties properties) {
+    TargetDatabases(
+            TargetConnectionRepository repository,
+            CredentialCipher cipher,
+            AppProperties properties,
+            SqlObservations observations,
+            MeterRegistry meters) {
         this.repository = repository;
         this.cipher = cipher;
         this.properties = properties.target();
+        this.observations = observations;
+        this.meters = meters;
     }
 
     /**
@@ -59,7 +69,7 @@ public class TargetDatabases {
      */
     public <T> T run(TargetConnection connection, Work<T> work) throws SQLException {
         try (Connection borrowed = borrow(connection)) {
-            return work.run(borrowed);
+            return work.run(observations.observe(borrowed, connection.getDbType()));
         }
     }
 
@@ -75,18 +85,18 @@ public class TargetDatabases {
      * @param begin 自動の確定を止めるところまでを行う
      */
     public <T> T runInTransaction(TargetConnection connection, Begin begin, Work<T> work) throws SQLException {
-        return run(connection, borrowed -> {
+        try (Connection borrowed = borrow(connection)) {
             Exception failure = null;
             try {
                 begin.run(borrowed);
-                return work.run(borrowed);
+                return work.run(observations.observe(borrowed, connection.getDbType()));
             } catch (SQLException | RuntimeException e) {
                 failure = e;
                 throw e;
             } finally {
                 finish(connection.getId(), borrowed, failure);
             }
-        });
+        }
     }
 
     /** 後始末の失敗で、元の失敗を隠さない。後始末のできなかった接続は、プールに戻さずに捨てる。 */
@@ -124,6 +134,8 @@ public class TargetDatabases {
         config.setMinimumIdle(0);
         config.setIdleTimeout(60_000);
         config.setConnectionTimeout(BORROW_TIMEOUT_MS);
+        // 使っている本数や待ちの数を、指標にする
+        config.setMetricRegistry(meters);
         // 作るときにはつながない。つながらないことは、借りるときに分かる
         config.setInitializationFailTimeout(-1);
         return new HikariDataSource(config);

@@ -44,6 +44,33 @@ docker compose --profile mail up -d     # 届いたメールは http://localhost
 
 `.env.example` の `MM_SMTP_HOST` などは、この Mailpit に合わせてあります。
 
+### トレースと指標
+
+`MM_OTLP_ENDPOINT` を設定すると、トレースと指標を OpenTelemetry（OTLP/HTTP）で送ります。設定しなければ、外へは何も送りません。手元では Grafana で見られます。
+
+```sh
+docker compose --profile observability up -d     # http://localhost:13000
+```
+
+`.env` に `MM_OTLP_ENDPOINT=http://localhost:14318` を書いて起動します。Grafana の「Explore」で Tempo を選ぶと、1つの要求が、対象DB の SQL まで1本のトレースで見えます。SQL の中の値は `?` に置き換えてあります。
+
+| 指標 | 内容 |
+|---|---|
+| `http.server.requests` | API の応答時間 |
+| `hikaricp.connections.*` | 対象DB の接続プール（`pool` は `target-番号`）と内部DB の接続プール |
+| `mm.target.sql` | 対象DB の SQL の時間 |
+| `mm.query.execution` | クエリの実行時間（結果ごと） |
+| `mm.records.applied` | 反映した行の数（追加・変更・削除ごと） |
+
+### コンテナ
+
+```sh
+./gradlew :backend:bootWar
+docker compose --profile app up -d --build       # .env を読む。内部DB はボリュームに残る
+```
+
+コンテナの中からは、手元のマシンは `localhost` ではなく `host.docker.internal` です。
+
 ## 開発
 
 ```sh
@@ -58,6 +85,13 @@ npm --prefix frontend run dev       # 画面（http://localhost:5173。/api は�
 | `./gradlew e2eTest` | WAR をブラウザで操作するテスト。初めの1回だけ `npx --prefix frontend playwright install chromium` |
 
 `verify` と `verifyQuick` には、[Gitleaks](https://github.com/gitleaks/gitleaks) と [OSV-Scanner](https://google.github.io/osv-scanner/) が要ります。
+
+## リリース
+
+1. `gradle.properties` の `version` を、出す版（例 `1.0.0`）にしてコミットする
+2. 同じ版のタグ（例 `v1.0.0`）を付けて push する
+
+GitHub Actions がすべての検査を流し、タグと `version` が同じことを確かめてから、WAR と SHA-256 を GitHub Releases に添付します。食い違うか、検査に失敗すると、何も公開しません。
 
 ## ライセンス
 

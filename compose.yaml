@@ -17,6 +17,7 @@
 #   docker compose --profile targets up -d    対象DB の見本（PostgreSQL・MySQL・MariaDB）
 #   docker compose --profile internal up -d   内部DB 用の PostgreSQL
 #   docker compose --profile mail up -d       Mailpit（送ったメールを http://localhost:16080 で見る）
+#   docker compose --profile observability up -d  Grafana（トレースと指標を http://localhost:13000 で見る）
 #   docker compose --profile app up -d        アプリ（先に ./gradlew :backend:bootWar と .env の用意が要る）
 #
 # パスワードは手元の見本のためだけのもの。ポートは手元のマシンの中にだけ開く。
@@ -65,6 +66,12 @@ services:
     profiles: [mail]
     image: axllent/mailpit:v1.35.1
     ports: ["127.0.0.1:16025:1025", "127.0.0.1:16080:8025"]
+
+  # OpenTelemetry の受け口（Collector）・Tempo・Prometheus・Grafana が1つに入った、開発用のイメージ
+  observability:
+    profiles: [observability]
+    image: grafana/otel-lgtm:0.40.0
+    ports: ["127.0.0.1:13000:3000", "127.0.0.1:14318:4318"]
 
   app:
     profiles: [app]

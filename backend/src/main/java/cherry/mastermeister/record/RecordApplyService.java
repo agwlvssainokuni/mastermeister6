@@ -31,6 +31,7 @@ import cherry.mastermeister.record.RecordChanges.Operation;
 import cherry.mastermeister.record.RecordChanges.Prepared;
 import cherry.mastermeister.record.RecordChanges.RowError;
 import cherry.mastermeister.record.RecordTables.Target;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -59,12 +60,19 @@ class RecordApplyService {
     private final TargetDatabases databases;
     private final AuditService audit;
     private final AppProperties properties;
+    private final MeterRegistry meters;
 
-    RecordApplyService(RecordTables tables, TargetDatabases databases, AuditService audit, AppProperties properties) {
+    RecordApplyService(
+            RecordTables tables,
+            TargetDatabases databases,
+            AuditService audit,
+            AppProperties properties,
+            MeterRegistry meters) {
         this.tables = tables;
         this.databases = databases;
         this.audit = audit;
         this.properties = properties;
+        this.meters = meters;
     }
 
     Applied apply(long userId, long connectionId, ApplyRequest request) {
@@ -80,6 +88,10 @@ class RecordApplyService {
                     target.table(), request.changes(), properties.records().maxChanges());
             write(connectionId, target, changes);
             auditRows(entry, changes);
+            for (Operation operation : Operation.values()) {
+                meters.counter("mm.records.applied", "operation", operation.name())
+                        .increment(count(changes, operation));
+            }
             return new Applied(
                     count(changes, Operation.CREATE),
                     count(changes, Operation.UPDATE),

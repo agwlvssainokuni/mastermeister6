@@ -1,1 +1,2 @@
 org.springframework.context.ApplicationContextInitializer=cherry.mastermeister.common.config.InternalDatabaseGuard
+org.springframework.boot.EnvironmentPostProcessor=cherry.mastermeister.common.config.TelemetryEnvironment

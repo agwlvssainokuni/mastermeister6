@@ -34,8 +34,10 @@ import cherry.mastermeister.query.sql.BoundQuery;
 import cherry.mastermeister.query.sql.CheckedQuery;
 import cherry.mastermeister.query.sql.QueryChecker;
 import cherry.mastermeister.query.sql.QueryScope;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +80,7 @@ class QueryService {
     private final BulkReads bulkReads;
     private final AppProperties properties;
     private final Clock clock;
+    private final MeterRegistry meters;
 
     QueryService(
             AccessService accessService,
@@ -87,7 +90,8 @@ class QueryService {
             AuditService audit,
             BulkReads bulkReads,
             AppProperties properties,
-            Clock clock) {
+            Clock clock,
+            MeterRegistry meters) {
         this.accessService = accessService;
         this.savedQueries = savedQueries;
         this.history = history;
@@ -96,6 +100,11 @@ class QueryService {
         this.bulkReads = bulkReads;
         this.properties = properties;
         this.clock = clock;
+        this.meters = meters;
+    }
+
+    private void measure(String result, long elapsedMillis) {
+        meters.timer("mm.query.execution", "result", result).record(Duration.ofMillis(elapsedMillis));
     }
 
     QueryScope scope(Access access, String schema) {
@@ -157,6 +166,7 @@ class QueryService {
                     result.rows().size(),
                     result.hasNext() || result.limited(),
                     result.elapsedMillis());
+            measure(QueryExecution.SUCCESS, result.elapsedMillis());
             long id = history.add(execution);
             audit.success(entry.with("executionId", id)
                     .with("rows", result.rows().size())
@@ -173,6 +183,7 @@ class QueryService {
                     result.elapsedMillis());
         } catch (ApiException e) {
             execution.finish(e.code().name(), null, false, millis(started));
+            measure(e.code().name(), millis(started));
             audit.failure(
                     entry.with("executionId", history.add(execution)), e.code().name());
             throw e;
