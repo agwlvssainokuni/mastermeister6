@@ -47,7 +47,7 @@ services:
 
   target-mariadb:
     profiles: [targets]
-    image: mariadb:11.8.5
+    image: mariadb:11.8.10
     environment: *mysql
     ports: ["127.0.0.1:16307:3306"]
     volumes: ["./dev/sample/mysql.sql:/docker-entrypoint-initdb.d/sample.sql:ro"]
@@ -70,7 +70,7 @@ services:
   # OpenTelemetry の受け口（Collector）・Tempo・Prometheus・Grafana が1つに入った、開発用のイメージ
   observability:
     profiles: [observability]
-    image: grafana/otel-lgtm:0.40.0
+    image: grafana/otel-lgtm:0.44.0
     ports: ["127.0.0.1:13000:3000", "127.0.0.1:14318:4318"]
 
   app:

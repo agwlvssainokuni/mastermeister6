@@ -142,7 +142,7 @@ public final class TargetDatabase {
                 MYSQL);
     });
     private static final Supplier<TargetDatabase> MARIADB = once(() -> {
-        var container = new MariaDBContainer("mariadb:11.8.5")
+        var container = new MariaDBContainer("mariadb:11.8.10")
                 .withDatabaseName("app")
                 .withUsername("root")
                 .withPassword("test");
