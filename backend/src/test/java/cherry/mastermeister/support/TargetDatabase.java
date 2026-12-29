@@ -260,7 +260,7 @@ public final class TargetDatabase {
         }
     }
 
-    private Connection open() throws SQLException {
+    public Connection open() throws SQLException {
         return DriverManager.getConnection(url, username, password);
     }
 
