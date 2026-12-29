@@ -1,5 +1,10 @@
 # MasterMeister
 
+[![CI](https://github.com/agwlvssainokuni/mastermeister6/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agwlvssainokuni/mastermeister6/actions/workflows/ci.yml)
+[![リリース](https://img.shields.io/github/v/release/agwlvssainokuni/mastermeister6)](https://github.com/agwlvssainokuni/mastermeister6/releases/latest)
+[![ライセンス](https://img.shields.io/github/license/agwlvssainokuni/mastermeister6)](LICENSE)
+[![Java](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Fagwlvssainokuni%2Fmastermeister6%2Fmain%2Fbackend%2Fbuild.gradle.kts&search=JavaLanguageVersion%5C.of%5C%28%28%5Cd%2B%29%5C%29&replace=%241&label=java&color=blue)](backend/build.gradle.kts)
+
 RDB のマスタデータを、ブラウザから見て、探して、直すための Web アプリです。対象の DB は MySQL・MariaDB・PostgreSQL・H2 です。利用者とグループごとに、どのテーブルのどの列を見られるか、変えられるかを決められます。
 
 仕様は `docs/spec/` に、開発の計画と記録は `docs/worklog/` にあります。設定の一覧は `docs/spec/01-platform.md` の PLT-011 です。
