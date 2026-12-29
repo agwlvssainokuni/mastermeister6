@@ -16,9 +16,9 @@ RDB のマスタデータを、ブラウザから見て、探して、直すた�
 要るもの: Java 25
 
 ```sh
-curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.0/mastermeister-0.0.0.war
-curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.0/mastermeister-0.0.0.war.sha256
-shasum -a 256 -c mastermeister-0.0.0.war.sha256     # Linux では sha256sum -c
+curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.1/mastermeister-0.0.1.war
+curl -LO https://github.com/agwlvssainokuni/mastermeister6/releases/download/v0.0.1/mastermeister-0.0.1.war.sha256
+shasum -a 256 -c mastermeister-0.0.1.war.sha256     # Linux では sha256sum -c
 
 # 鍵と、初期管理者のパスワードを作る（初めの1回だけ）
 cat > .env <<EOF
@@ -30,7 +30,7 @@ EOF
 chmod 600 .env
 
 set -a; . ./.env; set +a
-java -jar mastermeister-0.0.0.war
+java -jar mastermeister-0.0.1.war
 ```
 
 `http://localhost:8080` を開き、`.env` に書いてある管理者でログインします。内部DB は、起動した場所の `data/` の中に H2 のファイルとしてできます。PostgreSQL を使うときは `MM_DB_URL`・`MM_DB_USERNAME`・`MM_DB_PASSWORD` を指定します。
@@ -55,7 +55,7 @@ git submodule update --init
 ./gradlew :backend:bootWar          # 画面も一緒に作る
 cp .env.example .env                # 鍵と、初期管理者のパスワードを書く
 set -a; . ./.env; set +a
-java -jar backend/build/libs/mastermeister-0.0.0.war
+java -jar backend/build/libs/mastermeister-0.0.1.war
 ```
 
 ### 対象DB の見本
