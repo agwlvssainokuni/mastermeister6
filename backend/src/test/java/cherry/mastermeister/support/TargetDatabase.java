@@ -126,7 +126,7 @@ public final class TargetDatabase {
 
     private static final Supplier<TargetDatabase> H2 = once(TargetDatabase::startH2);
     private static final Supplier<TargetDatabase> POSTGRESQL = once(() -> {
-        var container = new PostgreSQLContainer("postgres:18.7").withDatabaseName("app");
+        var container = new PostgreSQLContainer("postgres:19.0").withDatabaseName("app");
         return start(DbType.POSTGRESQL, container, 5432, "", STANDARD);
     });
     private static final Supplier<TargetDatabase> MYSQL_DB = once(() -> {
@@ -142,7 +142,7 @@ public final class TargetDatabase {
                 MYSQL);
     });
     private static final Supplier<TargetDatabase> MARIADB = once(() -> {
-        var container = new MariaDBContainer("mariadb:11.8.10")
+        var container = new MariaDBContainer("mariadb:12.3.4")
                 .withDatabaseName("app")
                 .withUsername("root")
                 .withPassword("test");

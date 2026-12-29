@@ -26,7 +26,7 @@ name: mastermeister6
 services:
   target-postgresql:
     profiles: [targets]
-    image: postgres:18.7
+    image: postgres:19.0
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app
@@ -47,14 +47,16 @@ services:
 
   target-mariadb:
     profiles: [targets]
-    image: mariadb:11.8.10
+    image: mariadb:12.3.4
     environment: *mysql
     ports: ["127.0.0.1:16307:3306"]
     volumes: ["./dev/sample/mysql.sql:/docker-entrypoint-initdb.d/sample.sql:ro"]
 
+  # PostgreSQL のメジャーを上げると、前の版で作った internal-db のままでは起動しない。残すデータがあれば、
+  # 前の版のイメージで pg_dump に書き出し、ボリュームを作り直してから読み込む
   internal-postgresql:
     profiles: [internal]
-    image: postgres:18.7
+    image: postgres:19.0
     environment:
       POSTGRES_USER: mastermeister
       POSTGRES_PASSWORD: mastermeister
