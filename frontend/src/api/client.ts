@@ -77,7 +77,14 @@ function forget(loggedOut: boolean): void {
   setState({ status: 'anonymous', loggedOut })
 }
 
-async function send(method: Method, path: string, body: unknown, token: string | null, signal?: AbortSignal) {
+async function send(
+  method: Method,
+  path: string,
+  body: unknown,
+  token: string | null,
+  signal?: AbortSignal,
+  keepalive = false,
+) {
   const form = body instanceof FormData
   const headers: Record<string, string> = { 'Accept-Language': currentLanguage() }
   if (token !== null) headers['Authorization'] = `Bearer ${token}`
@@ -89,6 +96,7 @@ async function send(method: Method, path: string, body: unknown, token: string |
       headers,
       body: body === undefined || form ? body : JSON.stringify(body),
       signal,
+      keepalive,
     })
   } catch (cause) {
     throw ApiError.network(cause)
@@ -97,9 +105,11 @@ async function send(method: Method, path: string, body: unknown, token: string |
 
 async function refreshUnderLock(): Promise<boolean> {
   for (let attempt = 0; ; attempt++) {
-    // 更新は順番に行う。重なりの応答（409）のときだけ、待ってからもう一度送る
+    // 更新は順番に行う。重なりの応答（409）のときだけ、待ってからもう一度送る。
+    // 途中で画面を閉じても、新しい Cookie を受け取り終えるまで続ける（keepalive）。
+    // 受け取れないと、使用済みのトークンだけが残り、ログインが切れる
     // oxlint-disable-next-line no-await-in-loop
-    const response = await send('POST', '/api/auth/session/refresh', undefined, null)
+    const response = await send('POST', '/api/auth/session/refresh', undefined, null, undefined, true)
     if (response.ok) {
       // oxlint-disable-next-line no-await-in-loop
       acceptSession((await response.json()) as SessionBody)

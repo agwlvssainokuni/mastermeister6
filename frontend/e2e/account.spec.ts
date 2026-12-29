@@ -15,6 +15,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { ADMIN, expectAccessible, login, resetPreferences, watchErrors } from './helpers'
+import { slowRefresh } from './slowRefresh'
 import { SmtpSink } from './smtp'
 
 const sink = new SmtpSink()
@@ -184,5 +185,24 @@ test('2つのタブで同時に開き直しても、どちらもログインし�
     await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
     // oxlint-disable-next-line no-await-in-loop
     await expect(second.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  }
+})
+
+test('更新の応答が届く前に開き直しても、ログインしたまま（AUT-013）', async ({ page, baseURL }) => {
+  const app = await slowRefresh(baseURL!)
+  try {
+    await page.goto(app.url)
+    await login(page)
+    await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+
+    const { processed, release } = app.holdNext()
+    await page.goto(app.url, { waitUntil: 'commit' })
+    await processed
+    await page.reload({ waitUntil: 'commit' })
+    release()
+
+    await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+  } finally {
+    app.close()
   }
 })
